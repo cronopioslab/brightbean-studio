@@ -128,6 +128,8 @@ def metricas_agencia(request):
             estado = "Apagado"
         elif con.ga4_error or con.gsc_error:
             estado = "Con error"
+        elif con.ga4_aviso:
+            estado = "Con aviso"
         else:
             estado = "Activo"
         ultima = max((t for t in (con.ga4_ultima_lectura, con.gsc_ultima_lectura) if t), default=None) if con else None
@@ -135,7 +137,7 @@ def metricas_agencia(request):
             {
                 "workspace": m.workspace,
                 "estado": estado,
-                "error": (con.ga4_error or con.gsc_error) if con else "",
+                "error": (con.ga4_error or con.gsc_error or con.ga4_aviso) if con else "",
                 "ultima": ultima,
                 "sesiones": sesiones,
                 "clics": clics,

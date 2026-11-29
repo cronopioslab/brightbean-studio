@@ -47,6 +47,7 @@ GA4, GSC = MetricaDiaria.Fuente.GA4.value, MetricaDiaria.Fuente.SEARCH_CONSOLE.v
 
 # (metrica, dimension, fecha, valor | None)
 Registro = tuple[str, str, dt.date, "float | None"]
+Aviso = tuple[str, str]  # (tipo, mensaje): algo falló pero lo demás se guardó
 
 
 # ---------------------------------------------------------------------------
@@ -287,13 +288,15 @@ def eventos_existentes(lector, con: ConexionMetricas, hasta: dt.date) -> set[str
     return {f["eventName"] for f in filas if f.get("eventName")}
 
 
-def leer_ga4(lector, con: ConexionMetricas, desde: dt.date, hasta: dt.date, existentes: set[str]) -> list[Registro]:
+def leer_ga4(
+    lector, con: ConexionMetricas, desde: dt.date, hasta: dt.date, existentes: set[str]
+) -> tuple[list[Registro], list[Aviso]]:
+    """Lee GA4. Devuelve los registros y los avisos (problemas que no impiden guardar el resto)."""
     registros: list[Registro] = []
+    avisos: list[Aviso] = []
     dias_con_datos: set[dt.date] = set()
 
-    for f in _consulta_ga4(
-        lector, con, desde, hasta, ["date"], ["sessions", "totalUsers", "engagedSessions", "keyEvents"]
-    ):
+    for f in _consulta_ga4(lector, con, desde, hasta, ["date"], ["sessions", "totalUsers", "engagedSessions"]):
         dia = _fecha_ga4(f.get("date"))
         if dia is None:
             continue
@@ -306,9 +309,6 @@ def leer_ga4(lector, con: ConexionMetricas, desde: dt.date, hasta: dt.date, exis
         ]
         tasa = enganchadas / sesiones if (sesiones and enganchadas is not None) else None
         registros.append(("engagement_rate", "", dia, tasa))
-        # Total de eventos clave del día según GA4 (métrica keyEvents), además del conteo por evento.
-        # Si la respuesta no la trae, es «sin dato» (NULL), no 0.
-        registros.append(("key_events", "", dia, f.get("keyEvents")))
 
     for f in _consulta_ga4(lector, con, desde, hasta, ["date", "sessionDefaultChannelGroup"], ["sessions"]):
         dia, canal = _fecha_ga4(f.get("date")), f.get("sessionDefaultChannelGroup")
@@ -334,7 +334,28 @@ def leer_ga4(lector, con: ConexionMetricas, desde: dt.date, hasta: dt.date, exis
                 else:
                     valor = None  # ese día GA4 no devolvió nada: sin datos
                 registros.append(("key_event", evento, dia, valor))
-    return registros
+
+    # keyEvents va en su PROPIA consulta y la última: si falla, todo lo anterior ya está leído y se
+    # guarda igual; solo las conversiones totales quedan «sin dato» (NULL: nunca 0).
+    dias = [desde + dt.timedelta(days=i) for i in range((hasta - desde).days + 1)]
+    try:
+        totales = {}
+        for f in _consulta_ga4(lector, con, desde, hasta, ["date"], ["keyEvents"]):
+            dia = _fecha_ga4(f.get("date"))
+            if dia:
+                totales[dia] = f.get("keyEvents")
+        for dia in dias:
+            # sin fila ese día: 0 solo si ese día hubo tráfico (si no, GA4 no devolvió nada: sin dato)
+            valor = totales.get(dia, 0.0 if dia in dias_con_datos else None)
+            registros.append(("key_events", "", dia, valor))
+    except (LectorError, PresupuestoAgotadoError) as exc:
+        tipo = "presupuesto" if isinstance(exc, PresupuestoAgotadoError) else exc.tipo
+        avisos.append(
+            (tipo, f"No se pudieron leer las conversiones (keyEvents) del {desde:%d/%m} al {hasta:%d/%m}: {exc}")
+        )
+        registros = [r for r in registros if r[0] != "key_events"]
+        registros += [("key_events", "", dia, None) for dia in dias]
+    return registros, avisos
 
 
 def leer_gsc(lector, con: ConexionMetricas, desde: dt.date, hasta: dt.date) -> list[Registro]:
@@ -471,6 +492,7 @@ class ResultadoFuente:
     error: str = ""
     tipo_error: str = ""
     incompleto: bool = False  # se cortó por tope de llamadas: se sigue en la próxima corrida
+    avisos: list[str] = field(default_factory=list)  # algo falló pero el resto se guardó (conversiones de GA4)
 
 
 def _tramos(desde: dt.date, hasta: dt.date, largo: int = TRAMO_DIAS):
@@ -510,10 +532,10 @@ def traer_fuente(
     try:
         existentes = eventos_existentes(lector, con, fin_total) if fuente == GA4 else set()
         for desde, hasta in tramos:
-            registros = (
+            registros, avisos = (
                 leer_ga4(lector, con, desde, hasta, existentes)
                 if fuente == GA4
-                else leer_gsc(lector, con, desde, hasta)
+                else (leer_gsc(lector, con, desde, hasta), [])
             )
             g = guardar_registros(con.workspace, fuente, registros)
             res.leidos += len(registros)
@@ -526,6 +548,15 @@ def traer_fuente(
                 campo = "ga4_cubierto_desde" if fuente == GA4 else "gsc_cubierto_desde"
                 setattr(con, campo, desde)
                 con.save(update_fields=[campo])
+            detener = False
+            for tipo, mensaje in avisos:
+                res.avisos.append(mensaje)
+                if tipo == "cuota":  # sin cuota no tiene sentido seguir: se corta, pero lo leído ya quedó guardado
+                    res.error, res.tipo_error, detener = mensaje, "cuota", True
+                elif tipo == "presupuesto":
+                    res.incompleto, detener = True, True
+            if detener:
+                break
     except PresupuestoAgotadoError:
         res.incompleto = True
     except LectorError as exc:

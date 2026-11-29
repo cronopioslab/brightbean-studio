@@ -56,6 +56,23 @@ correo por problema nuevo** (no uno por día). Con la **cuota** agotada se corta
 sigue al día siguiente. Cada corrida tiene un tope de llamadas (`METRICAS_MAX_LLAMADAS`, 150) y una pausa
 entre llamadas (`METRICAS_PAUSA_SEGUNDOS`, 1 s); el relleno sigue donde quedó.
 
+## Las conversiones (`keyEvents`) van en su propia consulta
+
+`keyEvents` se pide **solo**, en una consulta aparte y la última de cada tramo; sesiones, usuarios,
+interacción, canales y el conteo por evento van en otras. Si la consulta de `keyEvents` falla (una
+propiedad que la rechace, un error de Google):
+
+- **Todo lo demás se guarda igual.** La lectura no se marca como error.
+- Las conversiones totales de esos días quedan **«sin dato» (NULL): nunca 0**. En el semáforo, un
+  indicador sobre `key_events` queda **gris**, nunca rojo; si ya tenía valores reales, los conserva.
+- Queda un **aviso** (no un error): se ve en la vista interna de Métricas y en la lista de clientes
+  («Con aviso»), se muestra al correr `traer_metricas` y llega **un correo por aviso nuevo**. Se borra solo
+  cuando las conversiones vuelven a leerse. El cliente solo ve «Sin datos todavía», sin el motivo.
+- Si el fallo es de **cuota**, se guarda lo ya leído de ese tramo y se corta la corrida (como cualquier cuota).
+  Si es el **tope de llamadas**, se guarda lo leído y se sigue mañana.
+- Las conversiones de días anteriores se completan en la corrida siguiente (se vuelven a leer los últimos días).
+  Para rehacerlas más atrás: `$C traer_metricas --espacio "Cliente" --dias 90`.
+
 ## 0. Antes de nada
 
 En Composio (panel), crear una configuración de autenticación de **Google Analytics** y otra de

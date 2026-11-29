@@ -185,6 +185,13 @@ def _dimensiones(ws, fuente, metrica, desde, hasta) -> list[str]:
     )
 
 
+def _conversiones(ws, con: ConexionMetricas, fin: dt.date) -> Fila:
+    fila = _fila_simple(ws, GA4, "key_events", "Conversiones (eventos clave en total)", fin)
+    if fila.estado == "sin_datos" and con.ga4_aviso:
+        fila.nota = "No se pudieron leer las conversiones: " + con.ga4_aviso
+    return fila
+
+
 def resumen_ga4(ws, con: ConexionMetricas, hoy: dt.date) -> ResumenFuente:
     res = ResumenFuente(fuente=GA4, configurada=con.ga4_lista, fin=fin_de_fuente(con, GA4, hoy))
     if not res.configurada:
@@ -203,7 +210,7 @@ def resumen_ga4(ws, con: ConexionMetricas, hoy: dt.date) -> ResumenFuente:
             "sessions",
             formato="porcentaje",
         ),
-        _fila_simple(ws, GA4, "key_events", "Conversiones (eventos clave en total)", fin),
+        _conversiones(ws, con, fin),
     ]
     (a0, a1), _ = _ventanas(fin)
     canales = [

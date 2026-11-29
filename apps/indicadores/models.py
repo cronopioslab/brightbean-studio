@@ -246,6 +246,8 @@ class ConexionMetricas(models.Model):
     ga4_ultima_lectura = models.DateTimeField(null=True, blank=True)
     gsc_ultima_lectura = models.DateTimeField(null=True, blank=True)
     ga4_error = models.TextField(blank=True, default="")
+    # Aviso, no error: GA4 se leyó bien pero las conversiones (keyEvents) no; quedan «sin dato».
+    ga4_aviso = models.TextField(blank=True, default="")
     gsc_error = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 

@@ -19,6 +19,7 @@
     <strong>Lectura:</strong> {% if conexion.activo %}activa{% else %}apagada{% endif %}
     {% if conexion.ga4_ultima_lectura %} · GA4 leído el {{ conexion.ga4_ultima_lectura|date:"d/m H:i" }}{% endif %}
     {% if conexion.gsc_ultima_lectura %} · Search Console leído el {{ conexion.gsc_ultima_lectura|date:"d/m H:i" }}{% endif %}
+    {% if conexion.ga4_aviso %}<div style="margin-top:6px; color:#92400e;">Aviso de GA4: {{ conexion.ga4_aviso }} Lo demás se guardó; las conversiones quedan sin dato.</div>{% endif %}
     {% if conexion.ga4_error %}<div style="margin-top:6px; color:#991b1b;">GA4 con error: {{ conexion.ga4_error }}</div>{% endif %}
     {% if conexion.gsc_error %}<div style="margin-top:6px; color:#991b1b;">Search Console con error: {{ conexion.gsc_error }}</div>{% endif %}
   </div>

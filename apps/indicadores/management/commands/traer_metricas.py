@@ -84,6 +84,8 @@ class Command(BaseCommand):
             self.stdout.write(f"Listo. Llamadas a Composio: {medido.llamadas}.")
 
     def _informar(self, ws, fuente, res):
+        for aviso in dict.fromkeys(res.avisos):
+            self.stdout.write(self.style.WARNING(f"{ws.name} · {NOMBRE[fuente]}: AVISO: {aviso}"))
         if res.error:
             self.stdout.write(self.style.ERROR(f"{ws.name} · {NOMBRE[fuente]}: ERROR ({res.tipo_error}): {res.error}"))
         else:
@@ -106,6 +108,44 @@ class Command(BaseCommand):
             setattr(con, f"{prefijo}_ultima_lectura", timezone.now())
             setattr(con, f"{prefijo}_error", "")
             con.save(update_fields=[f"{prefijo}_ultima_lectura", f"{prefijo}_error"])
+        if fuente == GA4:
+            self._registrar_aviso(con, res)
+
+    def _registrar_aviso(self, con, res):
+        """El aviso de las conversiones: se muestra y llega un correo por aviso nuevo; se borra al recuperarse."""
+        texto = " ".join(dict.fromkeys(res.avisos))[:2000]
+        anterior = con.ga4_aviso
+        if texto:
+            con.ga4_aviso = texto
+            con.save(update_fields=["ga4_aviso"])
+            if texto != anterior:
+                self._correo_aviso(con, texto)
+        elif anterior and not res.incompleto and not res.error:
+            con.ga4_aviso = ""
+            con.save(update_fields=["ga4_aviso"])
+
+    def _correo_aviso(self, con, texto):
+        ws = con.workspace
+        dueños = list(
+            OrgMembership.objects.filter(organization=ws.organization, org_role="owner").values_list(
+                "user__email", flat=True
+            )
+        )
+        if not dueños:
+            return
+        try:
+            EmailMessage(
+                subject=f"Conversiones sin dato en Google Analytics: {ws.name}",
+                body=(
+                    f"Google Analytics se leyó bien, pero las conversiones (keyEvents) de {ws.name} no.\n\n{texto}\n\n"
+                    "Sesiones, usuarios, canales y eventos se guardaron. Las conversiones quedan «sin dato» (gris en el "
+                    "semáforo, nunca rojo y nunca 0). Se vuelven a leer solas en la próxima corrida; para rehacer días "
+                    'anteriores: traer_metricas --espacio "..." --dias 90.'
+                ),
+                to=dueños,
+            ).send()
+        except Exception:
+            logger.exception("No se pudo enviar el aviso de conversiones")
 
     def _correo(self, con, fuente, res):
         ws = con.workspace

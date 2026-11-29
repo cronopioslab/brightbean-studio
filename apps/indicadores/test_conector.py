@@ -56,6 +56,21 @@ def ga4_resp(dims, mets, filas):
     }
 
 
+GA4_COLUMNAS = {  # métricas de cada tabla, en el orden en que las traen las filas de prueba
+    ("date",): ["sessions", "totalUsers", "engagedSessions", "keyEvents"],
+    ("date", "sessionDefaultChannelGroup"): ["sessions"],
+    ("eventName",): ["eventCount"],
+    ("date", "eventName"): ["eventCount"],
+}
+
+
+def solo_keyevents(excepcion):
+    """Hace fallar únicamente la consulta que pide la métrica keyEvents."""
+    return lambda slug, args: (
+        excepcion if (slug == TOOL_GA4 and [m["name"] for m in args["metrics"]] == ["keyEvents"]) else None
+    )
+
+
 class FakeGoogle:
     """Responde como GA4 y Search Console: pagina, filtra eventos y a veces no trae ``rows``."""
 
@@ -66,6 +81,7 @@ class FakeGoogle:
         self.llamadas = []
         self.error = None
         self.error_tras = None  # (n, excepción): falla a partir de la llamada n
+        self.falla_si = None  # función (slug, args) -> excepción | None: falla solo ciertas consultas
 
     def ejecutar(self, slug, argumentos, *, user_id, cuenta_id, version):
         self.llamadas.append(
@@ -75,6 +91,8 @@ class FakeGoogle:
             raise self.error
         if self.error_tras and len(self.llamadas) > self.error_tras[0]:
             raise self.error_tras[1]
+        if self.falla_si and (excepcion := self.falla_si(slug, argumentos)):
+            raise excepcion
         if slug == TOOL_GA4:
             dims = tuple(d["name"] for d in argumentos["dimensions"])
             filas = list(self.ga4.get(dims, []))
@@ -89,7 +107,17 @@ class FakeGoogle:
             pagina = filas[argumentos["offset"] : argumentos["offset"] + argumentos["limit"]]
             if not pagina:
                 return {"rowCount": 0}  # sin la clave «rows»: sin datos
-            return ga4_resp(dims, [m["name"] for m in argumentos["metrics"]], pagina) | {"rowCount": len(filas)}
+            pedidas = [m["name"] for m in argumentos["metrics"]]
+            columnas = GA4_COLUMNAS[dims]
+            pagina = [  # solo las métricas pedidas, como GA4 (None si la fila de prueba no la trae)
+                f[: len(dims)]
+                + tuple(
+                    f[len(dims) + columnas.index(m)] if len(f) > len(dims) + columnas.index(m) else None
+                    for m in pedidas
+                )
+                for f in pagina
+            ]
+            return ga4_resp(dims, pedidas, pagina) | {"rowCount": len(filas)}
         assert slug == TOOL_GSC
         filas = list(self.gsc.get(tuple(argumentos["dimensions"]), []))
         if "date" in argumentos["dimensions"]:  # como Search Console: solo el rango pedido
@@ -187,8 +215,10 @@ class GA4Tests(Base):
         self.assertEqual(set(self.valores(GA4, "key_events").values()), {11})
         self.assertEqual(set(self.valores(GA4, "key_event", "lead").values()), {3})
         nombres = lambda c: [d["name"] for d in c["args"]["dimensions"]]  # noqa: E731
-        totales = next(c["args"] for c in self.google.llamadas if nombres(c) == ["date"])
-        self.assertIn("keyEvents", [m["name"] for m in totales["metrics"]])
+        key_events = next(
+            c["args"] for c in self.google.llamadas if [m["name"] for m in c["args"]["metrics"]] == ["keyEvents"]
+        )
+        self.assertEqual([d["name"] for d in key_events["dimensions"]], ["date"])
         por_evento = next(c["args"] for c in self.google.llamadas if nombres(c) == ["date", "eventName"])
         self.assertEqual(
             [m["name"] for m in por_evento["metrics"]], ["eventCount"]
@@ -281,7 +311,14 @@ class GA4Tests(Base):
             c["args"]["offset"]
             for c in self.google.llamadas
             if [d["name"] for d in c["args"]["dimensions"]] == ["date"]
+            and "sessions" in [m["name"] for m in c["args"]["metrics"]]
         ]
+        pedidas_key_events = [
+            c["args"]["offset"]
+            for c in self.google.llamadas
+            if [m["name"] for m in c["args"]["metrics"]] == ["keyEvents"]
+        ]
+        self.assertEqual(pedidas_key_events, [0, 2, 4])  # la consulta aislada también pagina
         self.assertEqual(pedidas, [0, 2, 4])
         self.assertEqual(len(self.valores(GA4, "sessions")), 5)  # no se pierde ninguna fila
 
@@ -298,6 +335,112 @@ class GA4Tests(Base):
         self.google.ejecutar = sin_encabezados
         res = self.traer(GA4)
         self.assertIn("sin encabezados", res.error)
+
+
+class KeyEventsAisladosTests(Base):
+    """keyEvents va en su propia consulta: si falla, lo demás se guarda y solo las conversiones quedan sin dato."""
+
+    def metricas_pedidas(self):
+        return [[m["name"] for m in c["args"]["metrics"]] for c in self.google.llamadas]
+
+    def test_keyevents_se_pide_solo_y_ninguna_otra_consulta_lo_incluye(self):
+        self.cargar_ga4(self.dias(GA4), leads=3)
+        self.traer(GA4)
+        pedidas = self.metricas_pedidas()
+        self.assertEqual(sum(1 for m in pedidas if "keyEvents" in m), 1)
+        self.assertIn(["keyEvents"], pedidas)
+        self.assertIn(["sessions", "totalUsers", "engagedSessions"], pedidas)
+        self.assertEqual(pedidas[-1], ["keyEvents"])  # la última: lo anterior ya está leído si falla
+
+    def test_si_keyevents_falla_sesiones_y_usuarios_se_guardan(self):
+        dias = self.dias(GA4)
+        self.cargar_ga4(dias, sesiones=100, usuarios=80, enganchadas=60, leads=3)
+        self.google.falla_si = solo_keyevents(LectorError("400 INVALID_ARGUMENT: metric keyEvents"))
+        res = self.traer(GA4)
+        self.assertEqual(res.error, "")  # no es un error de la lectura: lo demás salió bien
+        self.assertEqual(len(res.avisos), 1)
+        self.assertIn("conversiones", res.avisos[0])
+        self.assertEqual(set(self.valores(GA4, "sessions").values()), {100})
+        self.assertEqual(set(self.valores(GA4, "users").values()), {80})
+        self.assertEqual(set(self.valores(GA4, "engagement_rate").values()), {0.6})
+        self.assertEqual(set(self.valores(GA4, "channel_sessions", "Organic Search").values()), {70})
+        self.assertEqual(
+            set(self.valores(GA4, "key_event", "lead").values()), {3}
+        )  # el conteo por evento tampoco se pierde
+
+    def test_las_conversiones_totales_quedan_sin_dato_no_en_cero(self):
+        dias = self.dias(GA4)
+        self.cargar_ga4(dias)
+        self.google.falla_si = solo_keyevents(LectorError("503 backend error"))
+        self.traer(GA4)
+        conversiones = MetricaDiaria.objects.filter(workspace=self.ws, metrica="key_events")
+        self.assertEqual(conversiones.count(), len(dias))
+        self.assertEqual(set(conversiones.values_list("valor", flat=True)), {None})
+        self.assertFalse(conversiones.filter(valor=0).exists())
+
+    def test_el_semaforo_deja_gris_las_conversiones_y_sigue_con_lo_demas(self):
+        sesiones = Indicador.objects.create(workspace=self.ws, nombre="Sesiones", fuente="ga4", metrica="sessions")
+        conversiones = Indicador.objects.create(
+            workspace=self.ws, nombre="Conversiones", fuente="ga4", metrica="key_events"
+        )
+        fin = conector.fin_de_fuente(self.con, GA4, HOY)
+        dias = [fin - dt.timedelta(days=i) for i in range(56)]
+        self.google.ga4[("date",)] = [(d8(d), 100, 80, 60, 5) for d in dias]
+        self.google.falla_si = solo_keyevents(LectorError("500 internal"))
+        self.traer(GA4, dias=56)
+        self.assertEqual(PuntoIndicador.objects.filter(indicador=sesiones).count(), 56)
+        self.assertFalse(PuntoIndicador.objects.filter(indicador=conversiones).exists())
+        por_nombre = {e.indicador.nombre: e for e in servicios.evaluar_workspace(self.ws, HOY)}
+        self.assertEqual(por_nombre["Sesiones"].color, servicios.VERDE)
+        self.assertEqual(por_nombre["Conversiones"].color, servicios.GRIS)  # nunca rojo, nunca 0
+        self.assertIn("Sin datos", por_nombre["Conversiones"].razon)
+
+    def test_con_conversiones_previas_una_falla_no_las_pisa_ni_las_vuelve_rojas(self):
+        ind = Indicador.objects.create(workspace=self.ws, nombre="Conversiones", fuente="ga4", metrica="key_events")
+        fin = conector.fin_de_fuente(self.con, GA4, HOY)
+        self.google.ga4[("date",)] = [(d8(fin - dt.timedelta(days=i)), 100, 80, 60, 5) for i in range(56)]
+        self.traer(GA4, dias=56)
+        self.assertEqual(servicios.evaluar(Indicador.objects.get(pk=ind.pk), HOY).color, servicios.VERDE)
+        self.google.falla_si = solo_keyevents(LectorError("403 permission denied", "permiso"))
+        self.traer(GA4, dias=56)
+        self.assertEqual(set(self.valores(GA4, "key_events").values()), {5})
+        self.assertEqual(servicios.evaluar(Indicador.objects.get(pk=ind.pk), HOY).color, servicios.VERDE)
+
+    def test_si_keyevents_falla_por_cuota_lo_demas_se_guarda_y_se_corta_la_corrida(self):
+        self.cargar_ga4(self.dias(GA4))
+        self.google.falla_si = solo_keyevents(LectorError("429 quota exhausted", "cuota"))
+        res = self.traer(GA4)
+        self.assertEqual(res.tipo_error, "cuota")
+        self.assertTrue(res.avisos)
+        self.assertGreater(len(self.valores(GA4, "sessions")), 0)  # lo leído antes de la cuota quedó guardado
+
+    def test_la_cuota_en_keyevents_corta_el_relleno_despues_de_guardar_el_tramo(self):
+        fin = conector.fin_de_fuente(self.con, GA4, HOY)
+        self.cargar_ga4([fin - dt.timedelta(days=i) for i in range(95)])
+        self.google.falla_si = solo_keyevents(LectorError("429 quota", "cuota"))
+        res = self.traer(GA4, relleno=True)
+        self.assertEqual((res.tramos, res.tipo_error), (1, "cuota"))  # el primer tramo se guardó y no se insiste
+        self.assertGreater(len(self.valores(GA4, "sessions")), 0)
+
+    def test_si_se_acaba_el_tope_justo_antes_de_keyevents_lo_demas_se_guarda(self):
+        self.cargar_ga4(self.dias(GA4), leads=3)
+        con = ConexionMetricas.objects.get(pk=self.con.pk)
+        res = traer_fuente(Medido(self.google, 4), con, GA4, HOY, relleno=False)  # eventos, totales, canales, evento
+        self.assertTrue(res.incompleto)
+        self.assertEqual(res.error, "")
+        self.assertEqual(set(self.valores(GA4, "sessions").values()), {100})
+        self.assertEqual(set(self.valores(GA4, "key_events").values()), {None})
+
+    def test_la_proxima_corrida_recupera_las_conversiones(self):
+        dias = self.dias(GA4)
+        self.cargar_ga4(dias, clave_total=7)
+        self.google.falla_si = solo_keyevents(LectorError("500"))
+        self.traer(GA4)
+        self.assertEqual(set(self.valores(GA4, "key_events").values()), {None})
+        self.google.falla_si = None
+        res = self.traer(GA4)
+        self.assertEqual(res.avisos, [])
+        self.assertEqual(set(self.valores(GA4, "key_events").values()), {7})  # el NULL se reemplaza por el dato real
 
 
 class SearchConsoleTests(Base):
@@ -905,6 +1048,80 @@ class ComandosTests(Base):
         guardar_registros(self.ws, GA4, [("sessions", "", HOY, 12.0)])
         self.assertEqual(MetricaDiaria.objects.get(workspace=self.ws, metrica="sessions").valor, 12.0)
         self.assertEqual(MetricaDiaria.objects.filter(workspace=self.ws).count(), 2)
+
+
+class AvisoDeConversionesTests(Base):
+    """El aviso (no error) cuando las conversiones no se pudieron leer: se ve, se avisa una vez y se borra."""
+
+    def correr(self, *args):
+        salida = StringIO()
+        call_command("traer_metricas", *args, stdout=salida)
+        return salida.getvalue()
+
+    def preparar(self):
+        self.cargar_ga4(self.dias(GA4, servicios.hoy_del_cliente(self.ws)), leads=2)
+        self.google.falla_si = solo_keyevents(LectorError("400 metric keyEvents not compatible"))
+
+    def test_el_comando_guarda_el_aviso_lo_informa_y_avisa_por_correo_una_sola_vez(self):
+        self.con.gsc_cuenta_id = ""  # solo GA4 en esta prueba
+        self.con.save()
+        self.preparar()
+        mail.outbox.clear()
+        with mock.patch(CMD, return_value=self.google):
+            salida = self.correr()
+            self.correr()  # al día siguiente, el mismo problema
+        self.assertIn("AVISO", salida)
+        self.assertIn("conversiones", salida)
+        self.con.refresh_from_db()
+        self.assertIn("keyEvents", self.con.ga4_aviso)
+        self.assertEqual(self.con.ga4_error, "")  # no es un error
+        self.assertIsNotNone(self.con.ga4_ultima_lectura)  # la lectura se considera hecha
+        avisos = [m for m in mail.outbox if "Conversiones sin dato" in m.subject]
+        self.assertEqual(len(avisos), 1)
+        self.assertIn("nunca rojo y nunca 0", avisos[0].body)
+        self.assertGreater(MetricaDiaria.objects.filter(workspace=self.ws, metrica="sessions").count(), 0)
+
+    def test_el_aviso_se_borra_cuando_las_conversiones_vuelven(self):
+        self.con.gsc_cuenta_id = ""
+        self.con.save()
+        self.preparar()
+        with mock.patch(CMD, return_value=self.google):
+            self.correr()
+            self.con.refresh_from_db()
+            self.assertTrue(self.con.ga4_aviso)
+            self.google.falla_si = None
+            self.correr()
+        self.con.refresh_from_db()
+        self.assertEqual(self.con.ga4_aviso, "")
+
+    def test_la_vista_interna_muestra_el_aviso_y_la_agencia_lo_marca(self):
+        self.con.ga4_aviso = "No se pudieron leer las conversiones (keyEvents) del 01/11 al 07/11: 400"
+        self.con.save()
+        navegador = Client()
+        navegador.force_login(self.owner)
+        self.assertContains(navegador.get(f"/workspace/{self.ws.id}/metricas/"), "Aviso de GA4")
+        self.assertContains(navegador.get("/metricas/"), "Con aviso")
+
+    def test_el_cliente_ve_las_conversiones_sin_datos_no_cero_ni_el_motivo(self):
+        self.con.ga4_aviso = "No se pudieron leer las conversiones (keyEvents): 400 INTERNAL-DETAIL"
+        self.con.save()
+        fin = conector.fin_de_fuente(self.con, GA4, servicios.hoy_del_cliente(self.ws))
+        MetricaDiaria.objects.bulk_create(
+            [
+                MetricaDiaria(
+                    workspace=self.ws, fuente=GA4, metrica="sessions", fecha=fin - dt.timedelta(days=i), valor=100
+                )
+                for i in range(56)
+            ]
+        )
+        token = MagicLinkToken.objects.create(user=self.cliente, workspace=self.ws)
+        navegador = Client()
+        navegador.post(f"/portal/{token.token}/")
+        cuerpo = navegador.get("/portal/metrics/").content.decode()
+        self.assertIn("Conversiones (eventos clave en total)", cuerpo)
+        self.assertIn("Sin datos todavía", cuerpo)
+        self.assertNotIn("INTERNAL-DETAIL", cuerpo)
+        self.assertNotIn("sem-badge", cuerpo)
 
 
 class CargarIndicadorCsvTests(Base):
