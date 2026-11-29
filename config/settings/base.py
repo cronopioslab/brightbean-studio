@@ -21,6 +21,17 @@ SECRET_KEY = env("SECRET_KEY")
 DEBUG = env("DEBUG")
 ALLOWED_HOSTS = env("ALLOWED_HOSTS")
 APP_URL = env("APP_URL")
+# Cronopios: automatic LinkedIn publishing through Composio. The API key is a
+# secret: it comes ONLY from the server's environment (.env), never the repo.
+COMPOSIO_API_KEY = env("COMPOSIO_API_KEY", default="")
+# Id ("ac_...") of the Composio auth config built on OUR LinkedIn developer app
+# (the managed one lacks w_organization_social, so it cannot post as a page).
+COMPOSIO_LINKEDIN_AUTH_CONFIG_ID = env("COMPOSIO_LINKEDIN_AUTH_CONFIG_ID", default="")
+# Composio requires a pinned toolkit version for direct tool execution.
+COMPOSIO_LINKEDIN_VERSION = env("COMPOSIO_LINKEDIN_VERSION", default="20261119_00")
+# A piece overdue by more than this many hours is NOT auto-published (the
+# schedule is stale); it stays approved for the manual flow.
+LINKEDIN_AUTO_MAX_ATRASO_HORAS = env.int("LINKEDIN_AUTO_MAX_ATRASO_HORAS", default=24)
 # Cronopios: where the website contact form is emailed (comma-separated); default: superusers.
 CONTACT_EMAIL = env("CONTACT_EMAIL", default="")
 

@@ -62,3 +62,74 @@ class MagicLinkToken(models.Model):
     @property
     def is_valid(self):
         return not self.is_expired
+
+
+class ConexionLinkedIn(models.Model):
+    """Cronopios: how one client workspace publishes to its LinkedIn company page
+    through Composio. One row per workspace. Holds NO secrets (the Composio API
+    key lives only in the server's environment as COMPOSIO_API_KEY).
+
+    ``auto_publicar_linkedin`` is OFF by default: while it is off the piece keeps
+    showing up in the 08:00 manual-publishing email exactly as before.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.OneToOneField(
+        "workspaces.Workspace",
+        on_delete=models.CASCADE,
+        related_name="conexion_linkedin",
+    )
+    # Composio's identifier for who owns the connection (its "user_id"/entity id).
+    composio_user_id = models.CharField(max_length=128, blank=True, default="")
+    # "ca_..." id of the connected account that authorised the page.
+    composio_connected_account_id = models.CharField(max_length=128, blank=True, default="")
+    # "urn:li:organization:123456" — the company page the posts are published as.
+    organizacion_urn = models.CharField(max_length=128, blank=True, default="")
+    auto_publicar_linkedin = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "client_portal_conexion_linkedin"
+
+    def __str__(self):
+        return f"ConexionLinkedIn({self.workspace_id}, auto={self.auto_publicar_linkedin})"
+
+    @property
+    def lista(self):
+        """Everything needed to publish is configured (the switch is separate)."""
+        return bool(self.composio_connected_account_id and self.organizacion_urn)
+
+
+class PublicacionLinkedIn(models.Model):
+    """Cronopios: one automatic LinkedIn attempt for a piece. The UNIQUE
+    constraint on ``platform_post`` is the last line of defence against a double
+    post: a second attempt for the same piece cannot even be recorded, so it is
+    never sent. There are no automatic retries."""
+
+    class Estado(models.TextChoices):
+        PUBLICANDO = "publicando", "Publicando"
+        PUBLICADA = "publicada", "Publicada"
+        FALLIDA = "fallida", "Fallida"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    platform_post = models.OneToOneField(
+        "composer.PlatformPost",
+        on_delete=models.CASCADE,
+        related_name="publicacion_linkedin",
+    )
+    estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.PUBLICANDO)
+    post_urn = models.CharField(max_length=255, blank=True, default="")
+    post_url = models.URLField(max_length=500, blank=True, default="")
+    error = models.TextField(blank=True, default="")
+    # Set when the outcome is unknown (e.g. the connection dropped after the
+    # request left): the post may or may not exist, so a person must look.
+    resultado_incierto = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "client_portal_publicacion_linkedin"
+
+    def __str__(self):
+        return f"PublicacionLinkedIn({self.platform_post_id}, {self.estado})"

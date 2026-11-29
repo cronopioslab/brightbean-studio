@@ -20,9 +20,36 @@ from django.core.management.base import BaseCommand
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
+from apps.client_portal.linkedin import aprobada_por_cliente, momento_publicacion, motivo_manual
+from apps.client_portal.models import ConexionLinkedIn
 from apps.composer.models import PlatformPost
 from apps.members.models import OrgMembership
 from apps.social_accounts.models import SocialAccount
+
+
+def nota_linkedin(pp, ahora=None):
+    """For a LinkedIn piece in a workspace with automatic publishing ON.
+
+    Returns ``(omitir, nota)``: ``omitir`` when the automatic command will take
+    care of it (so it is NOT a manual task); otherwise ``nota`` explains why it
+    is on the manual list. ``(False, "")`` also means "no LinkedIn automation
+    here": the piece is a normal manual task, exactly as before.
+    """
+    if pp.social_account.platform != "linkedin_company":
+        return False, ""
+    conexion = ConexionLinkedIn.objects.filter(workspace_id=pp.post.workspace_id).first()
+    if conexion is None or not conexion.auto_publicar_linkedin:
+        return False, ""
+    ahora = ahora or timezone.now()
+    if not aprobada_por_cliente(pp):
+        return False, "Nota: no se publica sola en LinkedIn porque la última aprobación no es del cliente."
+    motivo = motivo_manual(pp, conexion)
+    if motivo:
+        return False, f"Nota: no se publica sola en LinkedIn porque {motivo}."
+    atraso = ahora - momento_publicacion(pp)
+    if atraso.total_seconds() > 3600:
+        return False, "Nota: debió publicarse sola en LinkedIn y sigue pendiente (hace más de 1 hora). Revisa el aviso de errores."
+    return True, ""
 
 
 class Command(BaseCommand):
@@ -51,6 +78,9 @@ class Command(BaseCommand):
             day = dt.date.fromisoformat(opts["fecha"]) if opts["fecha"] else timezone.now().astimezone(tz).date()
             if pp.when.astimezone(tz).date() != day:
                 continue
+            omitir, pp.nota_linkedin = nota_linkedin(pp)
+            if omitir:
+                continue  # LinkedIn publishes it by itself (publicar_linkedin)
             by_org[ws.organization].append(pp)
 
         sent = 0
@@ -78,6 +108,8 @@ class Command(BaseCommand):
                 lines += ["", "Texto para copiar:", "", (pp.platform_specific_caption or post.caption or "").strip(), ""]
                 if post.internal_notes:
                     lines += [f"Notas internas: {post.internal_notes}", ""]
+                if getattr(pp, "nota_linkedin", ""):
+                    lines += [pp.nota_linkedin, ""]
             day_txt = (dt.date.fromisoformat(opts["fecha"]) if opts["fecha"] else timezone.localdate()).strftime("%d/%m")
             EmailMessage(
                 subject=f"Hoy se publica a mano ({day_txt}): {len(pps)} pieza{'s' if len(pps) != 1 else ''}",

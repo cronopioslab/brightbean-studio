@@ -51,6 +51,9 @@ mcp>=1.0,<2.0
 django-oauth-toolkit>=3.0,<4.0
 
 
+# Cronopios: automatic LinkedIn publishing (needs Python >=3.11; the image is 3.12)
+composio>=0.34,<1.0
+
 # Dev/Test
 ruff>=0.6,<1.0
 mypy>=1.11,<1.20

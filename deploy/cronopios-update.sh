@@ -43,6 +43,31 @@ Persistent=true
 WantedBy=timers.target
 UNIT
   systemctl daemon-reload && systemctl enable --now cronopios-aviso.timer >/dev/null 2>&1 || true
+  # Automatic LinkedIn publishing (Composio): every 5 minutes. It only touches
+  # workspaces whose auto_publicar_linkedin switch is ON (off by default), so it
+  # is harmless to run everywhere. Needs COMPOSIO_API_KEY in the server .env.
+  cat > /etc/systemd/system/cronopios-linkedin.service <<UNIT
+[Unit]
+Description=Publicar en LinkedIn las piezas aprobadas por el cliente
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=$DIR
+ExecStart=/usr/bin/docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.cronopios.yml exec -T app python manage.py publicar_linkedin
+UNIT
+  cat > /etc/systemd/system/cronopios-linkedin.timer <<UNIT
+[Unit]
+Description=Publicacion automatica en LinkedIn (cada 5 minutos)
+
+[Timer]
+OnCalendar=*:0/5
+Persistent=false
+
+[Install]
+WantedBy=timers.target
+UNIT
+  systemctl daemon-reload && systemctl enable --now cronopios-linkedin.timer >/dev/null 2>&1 || true
   # The website: until there is a domain it lives at sitio.<portal address>.
   if [ -z "$(python3 deploy/cronopios-env.py get SITE_DOMAIN)" ]; then
     python3 deploy/cronopios-env.py set "SITE_DOMAIN=sitio.$(python3 deploy/cronopios-env.py get APP_DOMAIN)"
