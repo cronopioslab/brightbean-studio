@@ -203,6 +203,7 @@ def resumen_ga4(ws, con: ConexionMetricas, hoy: dt.date) -> ResumenFuente:
             "sessions",
             formato="porcentaje",
         ),
+        _fila_simple(ws, GA4, "key_events", "Conversiones (eventos clave en total)", fin),
     ]
     (a0, a1), _ = _ventanas(fin)
     canales = [

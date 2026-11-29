@@ -133,8 +133,8 @@ class Base(TestCase):
         fin = conector.fin_de_fuente(self.con, fuente, hoy)
         return [fin - dt.timedelta(days=i) for i in range(n - 1, -1, -1)]
 
-    def cargar_ga4(self, dias, sesiones=100, usuarios=80, enganchadas=60, leads=None, canales=None):
-        self.google.ga4[("date",)] = [(d8(d), sesiones, usuarios, enganchadas) for d in dias]
+    def cargar_ga4(self, dias, sesiones=100, usuarios=80, enganchadas=60, leads=None, canales=None, clave_total=4):
+        self.google.ga4[("date",)] = [(d8(d), sesiones, usuarios, enganchadas, clave_total) for d in dias]
         self.google.ga4[("date", "sessionDefaultChannelGroup")] = [
             (d8(d), canal, v) for d in dias for canal, v in (canales or {"Organic Search": 70, "Direct": 30}).items()
         ]
@@ -179,6 +179,32 @@ class GA4Tests(Base):
             set(self.valores(GA4, "engagement_rate").values()), {0.6}
         )  # recalculada: enganchadas / sesiones
         self.assertEqual(set(self.valores(GA4, "channel_sessions", "Organic Search").values()), {70})
+
+    def test_guarda_keyevents_total_y_eventcount_por_evento_por_separado(self):
+        dias = self.dias(GA4)
+        self.cargar_ga4(dias, leads=3, clave_total=11)  # keyEvents total 11; el evento «lead» cuenta 3
+        self.traer(GA4)
+        self.assertEqual(set(self.valores(GA4, "key_events").values()), {11})
+        self.assertEqual(set(self.valores(GA4, "key_event", "lead").values()), {3})
+        nombres = lambda c: [d["name"] for d in c["args"]["dimensions"]]  # noqa: E731
+        totales = next(c["args"] for c in self.google.llamadas if nombres(c) == ["date"])
+        self.assertIn("keyEvents", [m["name"] for m in totales["metrics"]])
+        por_evento = next(c["args"] for c in self.google.llamadas if nombres(c) == ["date", "eventName"])
+        self.assertEqual(
+            [m["name"] for m in por_evento["metrics"]], ["eventCount"]
+        )  # por evento sigue siendo eventCount
+
+    def test_keyevents_en_cero_es_un_cero_medido_y_si_no_viene_es_sin_dato(self):
+        dias = self.dias(GA4)
+        self.cargar_ga4(dias, clave_total=0)
+        self.traer(GA4)
+        self.assertEqual(set(self.valores(GA4, "key_events").values()), {0})  # GA4 midió 0 eventos clave
+        MetricaDiaria.objects.filter(workspace=self.ws, metrica="key_events").delete()
+        self.google.ga4[("date",)] = [(d8(d), 100, 80, 60) for d in dias]  # la respuesta ya no trae keyEvents
+        self.traer(GA4)
+        guardados = MetricaDiaria.objects.filter(workspace=self.ws, metrica="key_events")
+        self.assertEqual(set(guardados.values_list("valor", flat=True)), {None})
+        self.assertFalse(guardados.filter(valor=0).exists())
 
     def test_las_llamadas_usan_la_propiedad_la_cuenta_y_la_version_fijada(self):
         self.cargar_ga4(self.dias(GA4), leads=5)
@@ -241,7 +267,7 @@ class GA4Tests(Base):
         self.traer(GA4)
         self.assertEqual(MetricaDiaria.objects.filter(workspace=self.ws).count(), cantidad)
         # GA4 completa los datos del último día más tarde: la lectura siguiente lo reemplaza
-        self.google.ga4[("date",)][-1] = (d8(dias[-1]), 140, 80, 60)
+        self.google.ga4[("date",)][-1] = (d8(dias[-1]), 140, 80, 60, 4)
         self.traer(GA4)
         self.assertEqual(MetricaDiaria.objects.filter(workspace=self.ws).count(), cantidad)
         self.assertEqual(self.valores(GA4, "sessions")[dias[-1]], 140)
@@ -260,7 +286,7 @@ class GA4Tests(Base):
         self.assertEqual(len(self.valores(GA4, "sessions")), 5)  # no se pierde ninguna fila
 
     def test_filas_sin_encabezados_se_rechazan(self):
-        self.google.ga4[("date",)] = [(d8(self.dias(GA4)[-1]), 1, 1, 1)]
+        self.google.ga4[("date",)] = [(d8(self.dias(GA4)[-1]), 1, 1, 1, 1)]
         original = self.google.ejecutar
 
         def sin_encabezados(slug, argumentos, **kw):
@@ -508,7 +534,7 @@ class SemaforoAlimentadoTests(Base):
         )
         fin = conector.fin_de_fuente(self.con, GA4, HOY)
         dias = [fin - dt.timedelta(days=i) for i in range(56)]
-        self.google.ga4[("date",)] = [(d8(d), 60 if i < 28 else 100, 1, 1) for i, d in enumerate(dias)]
+        self.google.ga4[("date",)] = [(d8(d), 60 if i < 28 else 100, 1, 1, 0) for i, d in enumerate(dias)]
         self.traer(GA4, dias=56)
         evs = servicios.evaluar_workspace(self.ws, HOY)
         self.assertEqual((evs[0].color, round(evs[0].cambio_pct)), (servicios.ROJO, -40))
@@ -533,7 +559,7 @@ class AislamientoTests(Base):
         self.cargar_ga4(dias, sesiones=100)
         self.traer(GA4)
         google_b = FakeGoogle()
-        google_b.ga4[("date",)] = [(d8(d), 7, 7, 7) for d in dias]
+        google_b.ga4[("date",)] = [(d8(d), 7, 7, 7, 1) for d in dias]
         traer_fuente(Medido(google_b, 100), otro, GA4, HOY, relleno=False)
         self.assertEqual(google_b.llamadas[0]["args"]["property"], "properties/987654321")
         self.assertEqual(google_b.llamadas[0]["cuenta_id"], "ca_ga_b")
@@ -714,6 +740,20 @@ class PortalMetricasTests(Base):
         self.sembrar(self.ws)
         cuerpo = self.portal().get("/portal/metrics/").content.decode()
         self.assertNotIn("Canal Secreto de B", cuerpo)
+
+    def test_el_total_de_eventos_clave_se_muestra_al_cliente(self):
+        self.sembrar()
+        fin = conector.fin_de_fuente(self.con, GA4, servicios.hoy_del_cliente(self.ws))
+        MetricaDiaria.objects.bulk_create(
+            [
+                MetricaDiaria(
+                    workspace=self.ws, fuente=GA4, metrica="key_events", fecha=fin - dt.timedelta(days=i), valor=5
+                )
+                for i in range(56)
+            ]
+        )
+        cuerpo = self.portal().get("/portal/metrics/").content.decode()
+        self.assertIn("Conversiones (eventos clave en total)", cuerpo)
 
     def test_la_pestana_reportes_aparece_cuando_hay_indicadores(self):
         navegador = self.portal()

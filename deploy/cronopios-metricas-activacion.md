@@ -25,7 +25,8 @@ Herramientas (versión fijada `20261116_00`, la de la documentación de Composio
 | GA4 | `sessions`, `users`, `engaged_sessions` | `totalUsers` para usuarios |
 | GA4 | `engagement_rate` | sesiones con interacción / sesiones, recalculada |
 | GA4 | `channel_sessions@<canal>` | sesiones por grupo de canales predeterminado |
-| GA4 | `key_event@<evento>` | uno por cada evento configurado (conteo del evento) |
+| GA4 | `key_events` | total de eventos clave del día (métrica `keyEvents` de GA4) |
+| GA4 | `key_event@<evento>` | uno por cada evento configurado (`eventCount` de ese evento) |
 | Search Console | `clicks`, `impressions` | |
 | Search Console | `ctr` | **clics / impresiones**, recalculado (nunca el promedio de CTR) |
 | Search Console | `position` | posición; al agregar se **pondera por impresiones** |
@@ -116,8 +117,7 @@ No se ejecutó ningún informe real (solo se verificaron los esquemas de las her
 
 1. Que el OAuth gestionado de Composio para GA4 y Search Console funciona con estas cuentas.
 2. Que la versión fijada `20261116_00` se acepta para las dos herramientas.
-3. Los eventos se cuentan con `eventCount` por nombre de evento. La métrica `keyEvents` no figura en la
-   lista de métricas válidas de `RUN_REPORT`, así que no se usa.
+3. Eventos clave: se guarda el total con la métrica `keyEvents` (confirmada por la agencia con una propiedad real) y, además, `eventCount` por cada evento configurado.
 4. El tamaño de página de Search Console: el esquema dice hasta 25 000 filas, pero su propio texto dice 5 000; se usa 5 000 y se pagina.
 
 ## Formato del CSV de `cargar_indicador` (para cargar historia mientras tanto)

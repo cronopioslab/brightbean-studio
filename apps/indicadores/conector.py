@@ -291,7 +291,9 @@ def leer_ga4(lector, con: ConexionMetricas, desde: dt.date, hasta: dt.date, exis
     registros: list[Registro] = []
     dias_con_datos: set[dt.date] = set()
 
-    for f in _consulta_ga4(lector, con, desde, hasta, ["date"], ["sessions", "totalUsers", "engagedSessions"]):
+    for f in _consulta_ga4(
+        lector, con, desde, hasta, ["date"], ["sessions", "totalUsers", "engagedSessions", "keyEvents"]
+    ):
         dia = _fecha_ga4(f.get("date"))
         if dia is None:
             continue
@@ -304,6 +306,9 @@ def leer_ga4(lector, con: ConexionMetricas, desde: dt.date, hasta: dt.date, exis
         ]
         tasa = enganchadas / sesiones if (sesiones and enganchadas is not None) else None
         registros.append(("engagement_rate", "", dia, tasa))
+        # Total de eventos clave del día según GA4 (métrica keyEvents), además del conteo por evento.
+        # Si la respuesta no la trae, es «sin dato» (NULL), no 0.
+        registros.append(("key_events", "", dia, f.get("keyEvents")))
 
     for f in _consulta_ga4(lector, con, desde, hasta, ["date", "sessionDefaultChannelGroup"], ["sessions"]):
         dia, canal = _fecha_ga4(f.get("date")), f.get("sessionDefaultChannelGroup")
