@@ -21,7 +21,8 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from apps.client_portal.linkedin import aprobada_por_cliente, momento_publicacion, motivo_manual
-from apps.client_portal.models import ConexionLinkedIn
+from apps.client_portal.meta import REDES, motivo_manual_meta
+from apps.client_portal.models import ConexionLinkedIn, ConexionMeta
 from apps.composer.models import PlatformPost
 from apps.members.models import OrgMembership
 from apps.social_accounts.models import SocialAccount
@@ -52,6 +53,33 @@ def nota_linkedin(pp, ahora=None):
     return True, ""
 
 
+def nota_meta(pp, ahora=None):
+    """Same contract as ``nota_linkedin`` for Instagram / Facebook pieces."""
+    red = pp.social_account.platform
+    if red not in REDES:
+        return False, ""
+    conexion = ConexionMeta.objects.filter(workspace_id=pp.post.workspace_id, red=red).select_related("cuenta_real").first()
+    if conexion is None or not conexion.auto_publicar:
+        return False, ""
+    nombre = "Instagram" if red == "instagram" else "Facebook"
+    ahora = ahora or timezone.now()
+    if not aprobada_por_cliente(pp):
+        return False, f"Nota: no se publica sola en {nombre} porque la última aprobación no es del cliente."
+    motivo = motivo_manual_meta(pp, conexion)
+    if motivo:
+        return False, f"Nota: no se publica sola en {nombre} porque {motivo}."
+    if (ahora - momento_publicacion(pp)).total_seconds() > 3600:
+        return False, f"Nota: debió publicarse sola en {nombre} y sigue pendiente (hace más de 1 hora). Revisa el aviso de errores."
+    return True, ""
+
+
+def nota_automatica(pp, ahora=None):
+    """Dispatch by network; ``(False, "")`` for networks without automation."""
+    if pp.social_account.platform in REDES:
+        return nota_meta(pp, ahora)
+    return nota_linkedin(pp, ahora)
+
+
 class Command(BaseCommand):
     help = "Envía el aviso de lo que hay que publicar a mano hoy."
 
@@ -78,7 +106,7 @@ class Command(BaseCommand):
             day = dt.date.fromisoformat(opts["fecha"]) if opts["fecha"] else timezone.now().astimezone(tz).date()
             if pp.when.astimezone(tz).date() != day:
                 continue
-            omitir, pp.nota_linkedin = nota_linkedin(pp)
+            omitir, pp.nota_auto = nota_automatica(pp)
             if omitir:
                 continue  # LinkedIn publishes it by itself (publicar_linkedin)
             by_org[ws.organization].append(pp)
@@ -108,8 +136,8 @@ class Command(BaseCommand):
                 lines += ["", "Texto para copiar:", "", (pp.platform_specific_caption or post.caption or "").strip(), ""]
                 if post.internal_notes:
                     lines += [f"Notas internas: {post.internal_notes}", ""]
-                if getattr(pp, "nota_linkedin", ""):
-                    lines += [pp.nota_linkedin, ""]
+                if getattr(pp, "nota_auto", ""):
+                    lines += [pp.nota_auto, ""]
             day_txt = (dt.date.fromisoformat(opts["fecha"]) if opts["fecha"] else timezone.localdate()).strftime("%d/%m")
             EmailMessage(
                 subject=f"Hoy se publica a mano ({day_txt}): {len(pps)} pieza{'s' if len(pps) != 1 else ''}",

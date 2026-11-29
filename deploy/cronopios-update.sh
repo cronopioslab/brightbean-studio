@@ -68,6 +68,31 @@ Persistent=false
 WantedBy=timers.target
 UNIT
   systemctl daemon-reload && systemctl enable --now cronopios-linkedin.timer >/dev/null 2>&1 || true
+  # Automatic Instagram/Facebook publishing: every 5 minutes. It only touches
+  # workspaces whose auto_publicar switch (per network) is ON (off by default),
+  # and reuses the Meta account connected in the app, so it needs no extra secret.
+  cat > /etc/systemd/system/cronopios-meta.service <<UNIT
+[Unit]
+Description=Publicar en Instagram y Facebook las piezas aprobadas por el cliente
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=$DIR
+ExecStart=/usr/bin/docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.cronopios.yml exec -T app python manage.py publicar_meta
+UNIT
+  cat > /etc/systemd/system/cronopios-meta.timer <<UNIT
+[Unit]
+Description=Publicacion automatica en Instagram y Facebook (cada 5 minutos)
+
+[Timer]
+OnCalendar=*:2/5
+Persistent=false
+
+[Install]
+WantedBy=timers.target
+UNIT
+  systemctl daemon-reload && systemctl enable --now cronopios-meta.timer >/dev/null 2>&1 || true
   # The website: until there is a domain it lives at sitio.<portal address>.
   if [ -z "$(python3 deploy/cronopios-env.py get SITE_DOMAIN)" ]; then
     python3 deploy/cronopios-env.py set "SITE_DOMAIN=sitio.$(python3 deploy/cronopios-env.py get APP_DOMAIN)"

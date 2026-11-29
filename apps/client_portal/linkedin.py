@@ -68,13 +68,13 @@ def momento_publicacion(pp):
     return pp.scheduled_at or post.scheduled_at or post.proposed_publish_at
 
 
-def vencida(pp, ahora=None) -> bool:
+def vencida(pp, ahora=None, max_horas=None) -> bool:
     """Due, but not so stale that publishing now would surprise the client."""
     ahora = ahora or timezone.now()
     cuando = momento_publicacion(pp)
     if cuando is None or cuando > ahora:
         return False
-    max_atraso = getattr(settings, "LINKEDIN_AUTO_MAX_ATRASO_HORAS", 24)
+    max_atraso = max_horas if max_horas is not None else getattr(settings, "LINKEDIN_AUTO_MAX_ATRASO_HORAS", 24)
     return (ahora - cuando).total_seconds() <= max_atraso * 3600
 
 

@@ -32,6 +32,11 @@ COMPOSIO_LINKEDIN_VERSION = env("COMPOSIO_LINKEDIN_VERSION", default="20261119_0
 # A piece overdue by more than this many hours is NOT auto-published (the
 # schedule is stale); it stays approved for the manual flow.
 LINKEDIN_AUTO_MAX_ATRASO_HORAS = env.int("LINKEDIN_AUTO_MAX_ATRASO_HORAS", default=24)
+# Cronopios: automatic Instagram/Facebook publishing reuses BrightBean's own
+# Meta providers (the token comes from the account connected in the app).
+META_AUTO_MAX_ATRASO_HORAS = env.int("META_AUTO_MAX_ATRASO_HORAS", default=24)
+# Soft cap of automatic posts per workspace and network per 24 h (Instagram allows 50).
+META_AUTO_MAX_POR_DIA = env.int("META_AUTO_MAX_POR_DIA", default=25)
 # Cronopios: where the website contact form is emailed (comma-separated); default: superusers.
 CONTACT_EMAIL = env("CONTACT_EMAIL", default="")
 
