@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Semáforo · {{ workspace.name }}{% endblock %}
+
+{% block content %}
+{% include "indicadores/_estilos.html" %}
+<div style="max-width: 1100px; margin: 0 auto; padding: 24px 16px;">
+    <div style="display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:20px;">
+        <div>
+            <h1 style="font-size:1.25rem; font-weight:700; color:var(--text-primary);">Semáforo de atención · {{ workspace.name }}</h1>
+            <p style="font-size:.8125rem; color:var(--text-secondary); margin-top:2px;">Lo más urgente primero. Vista interna: el cliente {% if cliente_ve_todo %}<strong>también ve</strong> este semáforo completo{% else %}solo ve tendencias en lenguaje positivo{% endif %}.</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            {% for color, n in conteo.items %}{% if n %}{% include "indicadores/_badge.html" with color=color %} <span style="font-size:.8125rem; color:var(--text-secondary); align-self:center;">{{ n }}</span>{% endif %}{% endfor %}
+            <a href="{% url 'indicadores:agencia' %}" style="font-size:.8125rem; align-self:center; margin-left:8px;">Todos los clientes →</a>
+        </div>
+    </div>
+
+    {% if evaluaciones %}
+    <div style="border:1px solid var(--border); border-radius:12px; overflow:hidden; background:var(--surface-0);">
+        <table style="width:100%; border-collapse:collapse; font-size:.8125rem;">
+            <thead>
+                <tr style="background:var(--surface-2); text-align:left; color:var(--text-secondary);">
+                    <th style="padding:10px 14px;">Indicador</th>
+                    <th style="padding:10px 14px;">Valor actual</th>
+                    <th style="padding:10px 14px;">Cambio</th>
+                    <th style="padding:10px 14px;">Color</th>
+                    <th style="padding:10px 14px;">Por qué</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for f in evaluaciones %}
+                <tr style="border-top:1px solid var(--border); vertical-align:top;">
+                    <td style="padding:12px 14px; font-weight:600; color:var(--text-primary);">{{ f.e.indicador.nombre }}
+                        <div style="font-weight:400; font-size:.75rem; color:var(--text-tertiary);">{{ f.e.indicador.get_fuente_display }} · {{ f.ventana }} días</div></td>
+                    <td style="padding:12px 14px; white-space:nowrap;">{{ f.valor }}
+                        <div style="font-size:.75rem; color:var(--text-tertiary);">antes: {{ f.anterior }}</div></td>
+                    <td style="padding:12px 14px; white-space:nowrap;">{{ f.cambio }}
+                        {% if f.cambio_base %}<div style="font-size:.75rem; color:var(--text-tertiary);">{{ f.cambio_base }}</div>{% endif %}</td>
+                    <td style="padding:12px 14px;">{% include "indicadores/_badge.html" with color=f.e.color %}
+                        {% if f.e.nota %}<div style="font-size:.6875rem; margin-top:4px; color:var(--text-secondary);">{{ f.e.nota }}</div>{% endif %}</td>
+                    <td style="padding:12px 14px; color:var(--text-secondary); max-width:420px;">{{ f.e.razon }}
+                        {% if f.cerrado_texto %}<div style="margin-top:6px; font-size:.75rem; color:var(--text-tertiary);">{{ f.cerrado_texto }}</div>{% endif %}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div style="text-align:center; padding:48px 0; color:var(--text-secondary);">
+        <p style="font-weight:600;">Este cliente todavía no tiene indicadores.</p>
+        <p style="font-size:.8125rem; margin-top:4px;">Se crean con <code>manage.py configurar_indicador</code> o en el admin.</p>
+    </div>
+    {% endif %}
+
+    {% if activos %}
+    <h2 style="font-size:1rem; font-weight:700; margin:28px 0 8px; color:var(--text-primary);">Experimentos activos</h2>
+    <ul style="font-size:.8125rem; color:var(--text-secondary); line-height:1.7;">
+        {% for e in activos %}<li><strong>{{ e.titulo }}</strong> · sobre «{{ e.indicador.nombre }}» · desde el {{ e.fecha_inicio|date:"d/m/Y" }}{% if e.fecha_fin_prevista %} · fin previsto {{ e.fecha_fin_prevista|date:"d/m/Y" }}{% endif %}{% if e.descripcion %}<br><span style="color:var(--text-tertiary);">{{ e.descripcion }}</span>{% endif %}</li>{% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if cerrados %}
+    <h2 style="font-size:1rem; font-weight:700; margin:28px 0 8px; color:var(--text-primary);">Experimentos cerrados (últimos 90 días)</h2>
+    <ul style="font-size:.8125rem; color:var(--text-secondary); line-height:1.7;">
+        {% for c in cerrados %}<li><strong>{{ c.experimento.titulo }}</strong> · «{{ c.experimento.indicador.nombre }}» · cerrado el {{ c.experimento.fecha_cierre|date:"d/m/Y" }}<br>{{ c.texto }}</li>{% endfor %}
+    </ul>
+    {% endif %}
+</div>
+{% endblock %}

@@ -75,6 +75,8 @@ urlpatterns = [
     path("portal/", include("apps.client_portal.urls")),
     # Cronopios: contact form of the agency website (forwarded by Caddy from the site domain).
     path("contacto/enviar/", cronopios_contact.contact_submit, name="cronopios_contact"),
+    # Cronopios: semáforo de atención (interno).
+    path("", include("apps.indicadores.urls")),
     path("notifications/", include("apps.notifications.urls")),
     path("onboarding/", include("apps.onboarding.urls")),
     path("organizations/media/", include("apps.media_library.urls_org")),

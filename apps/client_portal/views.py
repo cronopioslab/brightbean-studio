@@ -10,9 +10,9 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from apps.approvals import services as approval_services
 from apps.approvals.models import ApprovalAction, PostComment
+from apps.client_portal.models import MagicLinkToken
 from apps.common.htmx import toast_response
 from apps.composer.models import Post
-from apps.client_portal.models import MagicLinkToken
 from apps.members.models import WorkspaceMembership
 
 from .decorators import portal_auth_required
@@ -350,13 +350,25 @@ def portal_activity(request):
 @portal_auth_required
 @require_GET
 def portal_reports(request):
-    """Placeholder reports page."""
+    """What the client sees of their indicators: positive, neutral trends. The
+    full traffic light (colours and reasons) only if the client's switch is on."""
+    from apps.indicadores import servicios
+    from apps.indicadores.models import ConfigSemaforo
+
     workspace = request.portal_workspace
+    config = ConfigSemaforo.objects.filter(workspace=workspace).first()
+    completo = bool(config and config.semaforo_completo_al_cliente)
+    evaluaciones = [e for e in servicios.evaluar_workspace(workspace) if e.indicador.visible_cliente]
+    if not completo:
+        evaluaciones.sort(key=lambda e: e.indicador.nombre.lower())  # no urgency order for the client
+    tendencias = [servicios.vista_cliente(e, completo=completo) for e in evaluaciones]
 
     return render(
         request,
         "client_portal/reports.html",
         {
             "workspace": workspace,
+            "tendencias": tendencias,
+            "completo": completo,
         },
     )

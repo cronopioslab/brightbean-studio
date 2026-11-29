@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Semáforo · todos los clientes{% endblock %}
+
+{% block content %}
+{% include "indicadores/_estilos.html" %}
+<div style="max-width: 900px; margin: 0 auto; padding: 24px 16px;">
+    <h1 style="font-size:1.25rem; font-weight:700; color:var(--text-primary);">Semáforo · todos los clientes</h1>
+    <p style="font-size:.8125rem; color:var(--text-secondary); margin:2px 0 18px;">El cliente que más atención pide, primero.</p>
+    <div style="border:1px solid var(--border); border-radius:12px; overflow:hidden; background:var(--surface-0);">
+        {% for f in filas %}
+        <a href="{% url 'indicadores:workspace' workspace_id=f.workspace.id %}" style="display:flex; align-items:center; gap:14px; padding:14px 16px; border-top:{% if forloop.first %}0{% else %}1px solid var(--border){% endif %}; text-decoration:none;">
+            <span style="flex:1; font-weight:600; color:var(--text-primary);">{{ f.workspace.name }}</span>
+            {% if f.total %}
+                {% for color, n in f.conteo.items %}{% if n %}{% include "indicadores/_badge.html" with color=color %}<span style="font-size:.8125rem; color:var(--text-secondary);">{{ n }}</span>{% endif %}{% endfor %}
+            {% else %}<span style="font-size:.8125rem; color:var(--text-tertiary);">sin indicadores</span>{% endif %}
+        </a>
+        {% empty %}
+        <p style="padding:24px; text-align:center; color:var(--text-secondary);">No hay clientes para mostrar.</p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
