@@ -201,3 +201,121 @@ class Experimento(models.Model):
 
             self.linea_base = servicios.linea_base_al_inicio(self.indicador, self.fecha_inicio)
         super().save(*args, **kwargs)
+
+
+class ConexionMetricas(models.Model):
+    """Cronopios: de dónde se traen las métricas de un cliente (GA4 y Search Console,
+    vía Composio). Sin secretos: la clave de Composio vive solo en el .env del servidor.
+
+    Todo se configura por base de datos (comando ``configurar_metricas`` o admin).
+    ``activo`` empieza apagado: hasta que se prenda, ``traer_metricas`` no toca al cliente.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.OneToOneField("workspaces.Workspace", on_delete=models.CASCADE, related_name="conexion_metricas")
+    activo = models.BooleanField(default=False)
+    composio_user_id = models.CharField(max_length=128, blank=True, default="")
+    ga4_cuenta_id = models.CharField(
+        max_length=128, blank=True, default="", help_text="Cuenta conectada en Composio para GA4 (ca_...)."
+    )
+    gsc_cuenta_id = models.CharField(
+        max_length=128, blank=True, default="", help_text="Cuenta conectada en Composio para Search Console (ca_...)."
+    )
+    ga4_propiedad = models.CharField(
+        max_length=64, blank=True, default="", help_text="ID de la propiedad GA4 (123456789 o properties/123456789)."
+    )
+    gsc_sitio = models.CharField(
+        max_length=255, blank=True, default="", help_text="sc-domain:ejemplo.com o la URL exacta, con barra final."
+    )
+    eventos_clave = models.JSONField(
+        default=list, blank=True, help_text="Nombres de los eventos de GA4 que cuentan como conversión."
+    )
+    max_paginas = models.PositiveSmallIntegerField(
+        default=50, help_text="Cuántas páginas por día se guardan de Search Console (las de más clics)."
+    )
+    releer_dias = models.PositiveSmallIntegerField(
+        default=7, help_text="Cada corrida vuelve a leer los últimos N días (los datos se completan después)."
+    )
+    rezago_gsc = models.PositiveSmallIntegerField(
+        default=3, help_text="Días de rezago de Search Console: no se leen los últimos N días."
+    )
+    dias_relleno = models.PositiveSmallIntegerField(default=90)
+    # Backfill progress: the oldest day already covered without gaps from the recent end.
+    ga4_cubierto_desde = models.DateField(null=True, blank=True)
+    gsc_cubierto_desde = models.DateField(null=True, blank=True)
+    ga4_ultima_lectura = models.DateTimeField(null=True, blank=True)
+    gsc_ultima_lectura = models.DateTimeField(null=True, blank=True)
+    ga4_error = models.TextField(blank=True, default="")
+    gsc_error = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "indicadores_conexion_metricas"
+        verbose_name = "conexión de métricas"
+        verbose_name_plural = "conexiones de métricas"
+
+    def __str__(self):
+        return f"Métricas de {self.workspace_id} (activo={self.activo})"
+
+    @property
+    def propiedad_ga4(self) -> str:
+        """The property in the form the tool wants: ``properties/N``."""
+        valor = self.ga4_propiedad.strip()
+        if not valor:
+            return ""
+        return valor if valor.startswith("properties/") else f"properties/{valor}"
+
+    @property
+    def ga4_lista(self) -> bool:
+        return bool(self.propiedad_ga4 and self.ga4_cuenta_id)
+
+    @property
+    def gsc_lista(self) -> bool:
+        return bool(self.gsc_sitio.strip() and self.gsc_cuenta_id)
+
+    def clean(self):
+        if self.ga4_propiedad and not self.propiedad_ga4.removeprefix("properties/").isdigit():
+            raise ValidationError("La propiedad de GA4 debe ser numérica (123456789 o properties/123456789).")
+        if self.gsc_sitio and not (
+            self.gsc_sitio.startswith("sc-domain:") or self.gsc_sitio.startswith(("http://", "https://"))
+        ):
+            raise ValidationError("El sitio de Search Console debe ser sc-domain:ejemplo.com o una URL con http(s)://.")
+        if not isinstance(self.eventos_clave, list) or not all(
+            isinstance(e, str) and e.strip() for e in self.eventos_clave
+        ):
+            raise ValidationError("Los eventos clave son una lista de nombres.")
+
+
+class MetricaDiaria(models.Model):
+    """Una métrica diaria leída de GA4 o Search Console, tal como vino.
+
+    ``valor`` NULL significa «sin dato» (por ejemplo, un evento que no existe en
+    GA4): no es lo mismo que 0, que es un cero medido. Los desgloses (canal, evento,
+    página) usan ``dimension``. Lo que alimenta el semáforo se copia a
+    ``PuntoIndicador`` (solo valores reales) para los indicadores configurados.
+    """
+
+    class Fuente(models.TextChoices):
+        GA4 = "ga4", "Google Analytics 4"
+        SEARCH_CONSOLE = "search_console", "Search Console"
+
+    id = models.BigAutoField(primary_key=True)
+    workspace = models.ForeignKey("workspaces.Workspace", on_delete=models.CASCADE, related_name="metricas_diarias")
+    fuente = models.CharField(max_length=20, choices=Fuente.choices)
+    metrica = models.CharField(max_length=40)
+    dimension = models.CharField(max_length=500, blank=True, default="")
+    fecha = models.DateField()
+    valor = models.FloatField(null=True, blank=True)
+    actualizado = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "indicadores_metrica_diaria"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["workspace", "fuente", "metrica", "dimension", "fecha"], name="uniq_metrica_diaria"
+            )
+        ]
+        indexes = [models.Index(fields=["workspace", "fuente", "metrica", "fecha"])]
+
+    def __str__(self):
+        return f"{self.fuente}/{self.metrica}[{self.dimension}] {self.fecha}: {self.valor}"

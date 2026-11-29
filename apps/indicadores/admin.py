@@ -1,7 +1,7 @@
 from django.contrib import admin, messages
 
 from . import servicios
-from .models import ConfigSemaforo, Experimento, Indicador, PuntoIndicador
+from .models import ConexionMetricas, ConfigSemaforo, Experimento, Indicador, MetricaDiaria, PuntoIndicador
 
 
 @admin.register(Indicador)
@@ -37,3 +37,24 @@ class ExperimentoAdmin(admin.ModelAdmin):
 @admin.register(ConfigSemaforo)
 class ConfigSemaforoAdmin(admin.ModelAdmin):
     list_display = ("workspace", "semaforo_completo_al_cliente")
+
+
+@admin.register(ConexionMetricas)
+class ConexionMetricasAdmin(admin.ModelAdmin):
+    list_display = ("workspace", "activo", "ga4_propiedad", "gsc_sitio", "ga4_ultima_lectura", "gsc_ultima_lectura")
+    list_filter = ("activo",)
+    readonly_fields = (
+        "ga4_ultima_lectura",
+        "gsc_ultima_lectura",
+        "ga4_error",
+        "gsc_error",
+        "ga4_cubierto_desde",
+        "gsc_cubierto_desde",
+    )
+
+
+@admin.register(MetricaDiaria)
+class MetricaDiariaAdmin(admin.ModelAdmin):
+    list_display = ("workspace", "fuente", "metrica", "dimension", "fecha", "valor")
+    list_filter = ("fuente", "metrica", "workspace")
+    date_hierarchy = "fecha"

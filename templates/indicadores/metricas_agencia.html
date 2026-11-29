@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Métricas · todos los clientes{% endblock %}
+
+{% block content %}
+{% include "indicadores/_metricas_estilos.html" %}
+<div class="met-wrap">
+  <h1 style="font-size:1.25rem; font-weight:700; color:var(--text-primary);">Métricas · todos los clientes</h1>
+  <p style="font-size:.8125rem; color:var(--text-secondary); margin:2px 0 16px;">Estado de la lectura y las cifras principales de los últimos 28 días.</p>
+  <div class="met-scroll"><table class="met-tabla" style="min-width:560px;">
+    <thead><tr><th>Cliente</th><th>Lectura</th><th>Visitas</th><th>Clics</th><th>Última lectura</th></tr></thead>
+    <tbody>
+    {% for f in filas %}
+      <tr>
+        <td><a href="{% url 'indicadores:metricas' workspace_id=f.workspace.id %}">{{ f.workspace.name }}</a></td>
+        <td>{{ f.estado }}{% if f.error %}<div class="met-nota" style="color:#991b1b;">{{ f.error|truncatechars:90 }}</div>{% endif %}</td>
+        <td>{% if f.sesiones %}{{ f.sesiones.flecha }} {{ f.sesiones.valor_texto }}<div class="met-nota">{{ f.sesiones.tendencia }}</div>{% else %}—{% endif %}</td>
+        <td>{% if f.clics %}{{ f.clics.flecha }} {{ f.clics.valor_texto }}<div class="met-nota">{{ f.clics.tendencia }}</div>{% else %}—{% endif %}</td>
+        <td>{% if f.ultima %}{{ f.ultima|date:"d/m H:i" }}{% else %}—{% endif %}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="5" style="text-align:center; padding:24px;">No hay clientes para mostrar.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

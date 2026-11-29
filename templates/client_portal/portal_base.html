@@ -126,6 +126,20 @@
                            {% if request.resolver_match.url_name == 'activity' %}style="background: var(--primary); color: white;"{% else %}style="color: var(--cr-nav);"{% endif %}>
                             Actividad
                         </a>
+                        {% if portal_tiene_reportes %}
+                        <a href="{% url 'client_portal:reports' %}"
+                           class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full transition-colors {% if request.resolver_match.url_name == 'reports' %}text-white{% else %}hover:bg-white/10{% endif %}"
+                           {% if request.resolver_match.url_name == 'reports' %}style="background: var(--primary); color: white;"{% else %}style="color: #B9CCDD;"{% endif %}>
+                            Reportes
+                        </a>
+                        {% endif %}
+                        {% if portal_tiene_metricas %}
+                        <a href="{% url 'client_portal:metrics' %}"
+                           class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full transition-colors {% if request.resolver_match.url_name == 'metrics' %}text-white{% else %}hover:bg-white/10{% endif %}"
+                           {% if request.resolver_match.url_name == 'metrics' %}style="background: var(--primary); color: white;"{% else %}style="color: #B9CCDD;"{% endif %}>
+                            Métricas
+                        </a>
+                        {% endif %}
                     </nav>
                     <button type="button" id="cr-tema" class="cr-tema" aria-label="Cambiar a apariencia oscura" title="Apariencia clara u oscura">
                         <svg class="w-[18px] h-[18px] cr-ico-luna" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>
@@ -161,6 +175,20 @@
                    {% if request.resolver_match.url_name == 'activity' %}style="background: var(--primary);"{% else %}style="color: var(--cr-nav);"{% endif %}>
                     Actividad
                 </a>
+                {% if portal_tiene_reportes %}
+                <a href="{% url 'client_portal:reports' %}"
+                   class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full flex-shrink-0 transition-colors {% if request.resolver_match.url_name == 'reports' %}text-white{% else %}hover:bg-white/10{% endif %}"
+                   {% if request.resolver_match.url_name == 'reports' %}style="background: var(--primary);"{% else %}style="color: #B9CCDD;"{% endif %}>
+                    Reportes
+                </a>
+                {% endif %}
+                {% if portal_tiene_metricas %}
+                <a href="{% url 'client_portal:metrics' %}"
+                   class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full flex-shrink-0 transition-colors {% if request.resolver_match.url_name == 'metrics' %}text-white{% else %}hover:bg-white/10{% endif %}"
+                   {% if request.resolver_match.url_name == 'metrics' %}style="background: var(--primary);"{% else %}style="color: #B9CCDD;"{% endif %}>
+                    Métricas
+                </a>
+                {% endif %}
             </nav>
         </div>
     </header>

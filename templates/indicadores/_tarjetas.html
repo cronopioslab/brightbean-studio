@@ -1,0 +1,11 @@
+{# filas: lista de Fila; interno=True muestra las notas internas #}
+<div class="met-grid">
+  {% for f in filas %}
+  <div class="met-card">
+    <div class="met-label">{{ f.etiqueta }}</div>
+    <div class="met-valor">{{ f.flecha }} {{ f.valor_texto }}</div>
+    <div class="met-tend">{{ f.tendencia }}</div>
+    {% if interno and f.nota %}<div class="met-nota">{{ f.nota }}</div>{% endif %}
+  </div>
+  {% endfor %}
+</div>

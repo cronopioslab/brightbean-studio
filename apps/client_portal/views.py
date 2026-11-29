@@ -372,3 +372,20 @@ def portal_reports(request):
             "completo": completo,
         },
     )
+
+
+# ---------------------------------------------------------------------------
+# Métricas (Cronopios): solo agregados, en lenguaje neutro
+# ---------------------------------------------------------------------------
+
+
+@portal_auth_required
+@require_GET
+def portal_metrics(request):
+    """What the client sees of their site and search metrics: aggregates only (no
+    per-page detail, no internal notes), trends in neutral wording."""
+    from apps.indicadores import resumen
+
+    workspace = request.portal_workspace
+    datos = resumen.resumen_workspace(workspace, paginas=False)
+    return render(request, "client_portal/metrics.html", {"workspace": workspace, **datos})

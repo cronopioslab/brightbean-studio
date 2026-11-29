@@ -93,6 +93,30 @@ Persistent=false
 WantedBy=timers.target
 UNIT
   systemctl daemon-reload && systemctl enable --now cronopios-meta.timer >/dev/null 2>&1 || true
+  # Métricas de GA4 y Search Console (Composio): una vez al día, después del rezago de
+  # Search Console (la lectura llega hasta hoy-3). Solo lee; si no hay clientes activos no hace nada.
+  cat > /etc/systemd/system/cronopios-metricas.service <<UNIT
+[Unit]
+Description=Traer las metricas diarias de GA4 y Search Console
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=$DIR
+ExecStart=/usr/bin/docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.cronopios.yml exec -T app python manage.py traer_metricas
+UNIT
+  cat > /etc/systemd/system/cronopios-metricas.timer <<UNIT
+[Unit]
+Description=Metricas diarias de GA4 y Search Console
+
+[Timer]
+OnCalendar=*-*-* 06:30:00 America/Argentina/Cordoba
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+  systemctl daemon-reload && systemctl enable --now cronopios-metricas.timer >/dev/null 2>&1 || true
   # The website: until there is a domain it lives at sitio.<portal address>.
   if [ -z "$(python3 deploy/cronopios-env.py get SITE_DOMAIN)" ]; then
     python3 deploy/cronopios-env.py set "SITE_DOMAIN=sitio.$(python3 deploy/cronopios-env.py get APP_DOMAIN)"

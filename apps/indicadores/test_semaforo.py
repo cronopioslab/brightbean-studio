@@ -652,7 +652,7 @@ class ComandosTests(Base):
         import tempfile
 
         with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False) as f:
-            f.write("fecha,valor\n2026-11-02,5\n2026-11-03,7,5\n")
+            f.write("fecha,valor\n2026-11-02,5\n2026-11-03,7.5\n")
             ruta = f.name
         try:
             self.correr("cargar_indicador", "--espacio", "Cliente A", "--nombre", "Clics", "--archivo", ruta)

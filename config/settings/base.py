@@ -37,6 +37,16 @@ LINKEDIN_AUTO_MAX_ATRASO_HORAS = env.int("LINKEDIN_AUTO_MAX_ATRASO_HORAS", defau
 META_AUTO_MAX_ATRASO_HORAS = env.int("META_AUTO_MAX_ATRASO_HORAS", default=24)
 # Soft cap of automatic posts per workspace and network per 24 h (Instagram allows 50).
 META_AUTO_MAX_POR_DIA = env.int("META_AUTO_MAX_POR_DIA", default=25)
+# Cronopios: métricas de GA4 y Search Console vía Composio (el mismo COMPOSIO_API_KEY).
+# La versión de cada herramienta va fija: Composio la exige para ejecutar.
+COMPOSIO_GA4_VERSION = env("COMPOSIO_GA4_VERSION", default="20261116_00")
+COMPOSIO_GSC_VERSION = env("COMPOSIO_GSC_VERSION", default="20261116_00")
+# Pausa entre llamadas y tope de llamadas por corrida, para respetar cuotas.
+# Ids (ac_...) de las configuraciones de autenticación de Google en Composio, para generar enlaces.
+COMPOSIO_GA4_AUTH_CONFIG_ID = env("COMPOSIO_GA4_AUTH_CONFIG_ID", default="")
+COMPOSIO_GSC_AUTH_CONFIG_ID = env("COMPOSIO_GSC_AUTH_CONFIG_ID", default="")
+METRICAS_PAUSA_SEGUNDOS = env.float("METRICAS_PAUSA_SEGUNDOS", default=1.0)
+METRICAS_MAX_LLAMADAS = env.int("METRICAS_MAX_LLAMADAS", default=150)
 # Cronopios: where the website contact form is emailed (comma-separated); default: superusers.
 CONTACT_EMAIL = env("CONTACT_EMAIL", default="")
 
@@ -136,6 +146,7 @@ TEMPLATES = [
                 "apps.common.context_processors.sidebar_context",
                 "apps.onboarding.context_processors.onboarding_checklist",
                 "apps.intelligence.context_processors.intelligence_flag",
+                "apps.indicadores.context_processors.pestanas_portal",
             ],
         },
     },

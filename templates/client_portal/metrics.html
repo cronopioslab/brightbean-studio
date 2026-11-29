@@ -1,0 +1,30 @@
+{% extends "client_portal/portal_base.html" %}
+{% block title %}Métricas - {{ workspace.name }}{% endblock %}
+
+{% block content %}
+{% include "indicadores/_metricas_estilos.html" %}
+<div>
+    <div class="mb-6">
+        <h1 class="text-xl font-bold tracking-tight" style="color: var(--text-primary);">Métricas</h1>
+        <p class="text-sm mt-0.5" style="color: var(--text-secondary);">Cómo viene tu presencia en internet: los últimos 28 días frente a los 28 anteriores</p>
+    </div>
+
+    {% if hay_datos %}
+        {% if ga4.configurada %}
+        <h2 class="met-h2" style="margin-top:0;">Tu sitio web</h2>
+        {% include "indicadores/_tarjetas.html" with filas=ga4.filas interno=False %}
+        {% if ga4.desglose %}<h2 class="met-h2">De dónde llegan las visitas</h2>{% include "indicadores/_tarjetas.html" with filas=ga4.desglose interno=False %}{% endif %}
+        {% if ga4.eventos %}<h2 class="met-h2">Contactos y conversiones</h2>{% include "indicadores/_tarjetas.html" with filas=ga4.eventos interno=False %}{% endif %}
+        {% endif %}
+        {% if gsc.configurada %}
+        <h2 class="met-h2">Cómo te encuentran en Google</h2>
+        {% include "indicadores/_tarjetas.html" with filas=gsc.filas interno=False %}
+        {% endif %}
+    {% else %}
+    <div class="text-center py-16">
+        <p class="font-semibold text-[0.9375rem]" style="color: var(--text-primary);">Pronto vas a ver tus métricas aquí</p>
+        <p class="text-sm mt-1 max-w-sm mx-auto" style="color: var(--text-tertiary);">Estamos reuniendo los primeros datos de tu sitio.</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

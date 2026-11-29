@@ -69,16 +69,13 @@ $C semaforo_cliente --espacio "Cliente" --mostrar si    # apagado por defecto
 
 ## De dónde salen los datos
 
-BrightBean **no trae** integración con Search Console ni con GA4. Hoy hay dos fuentes:
+Hay tres fuentes (el semáforo calcula igual con todas):
 
-1. **Métricas de redes ya conectadas** (`--fuente red --cuenta ID --metrica reach`): se leen de las
-   estadísticas diarias que BrightBean ya guarda.
-2. **Valores cargados** (`cargar_indicador`, admin o un script diario que exporte un CSV): sirve
-   para Search Console, GA4 o cualquier otra cosa. El semáforo es igual para todas las fuentes;
-   `search_console` y `ga4` solo ponen el rezago habitual.
-
-Conectar Search Console o GA4 directamente queda para una segunda etapa: solo habría que llenar
-`PuntoIndicador` desde un conector; el cálculo no cambia.
+1. **GA4 y Search Console, automático:** `traer_metricas` las lee por Composio cada día y las copia a
+   los indicadores configurados con `--fuente ga4` o `--fuente search_console` (ver
+   `cronopios-metricas-activacion.md`: nombres de métricas, reglas de NULL vs 0 y cuotas).
+2. **Métricas de redes ya conectadas** (`--fuente red --cuenta ID --metrica reach`).
+3. **Valores cargados a mano** (`cargar_indicador`: CSV `fecha,valor`, fecha `AAAA-MM-DD`, punto decimal).
 
 ## Para tener en cuenta
 

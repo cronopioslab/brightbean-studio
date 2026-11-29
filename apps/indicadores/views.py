@@ -10,7 +10,7 @@ from django.views.decorators.http import require_GET
 from apps.members.models import WorkspaceMembership
 from apps.workspaces.models import Workspace
 
-from . import servicios
+from . import resumen, servicios
 from .models import ConfigSemaforo, Experimento
 
 COLORES_ORDEN = (servicios.ROJO, servicios.AMARILLO, servicios.GRIS, servicios.VERDE)
@@ -95,3 +95,50 @@ def _fila(e):
         "ventana": ind.ventana_dias,
         "cerrado_texto": servicios.texto_resultado(e.experimento_cerrado) if e.experimento_cerrado else "",
     }
+
+
+@login_required
+@require_GET
+def metricas_workspace(request, workspace_id):
+    """Métricas de UN cliente, con el detalle que el cliente no ve (páginas, estado de la conexión)."""
+    workspace = _workspace_interno(request, workspace_id)
+    datos = resumen.resumen_workspace(workspace, paginas=True)
+    return render(request, "indicadores/metricas.html", {"workspace": workspace, **datos})
+
+
+@login_required
+@require_GET
+def metricas_agencia(request):
+    """Todos los clientes del usuario: estado de la lectura y las dos cifras principales."""
+    memberships = (
+        WorkspaceMembership.objects.filter(user=request.user, workspace__is_archived=False)
+        .exclude(workspace_role=WorkspaceMembership.WorkspaceRole.CLIENT)
+        .select_related("workspace")
+        .order_by("workspace__name")
+    )
+    filas = []
+    for m in memberships:
+        datos = resumen.resumen_workspace(m.workspace)
+        con = datos["conexion"]
+        sesiones = next((f for f in (datos["ga4"].filas if datos["ga4"] else []) if f.clave == "sessions"), None)
+        clics = next((f for f in (datos["gsc"].filas if datos["gsc"] else []) if f.clave == "clicks"), None)
+        if con is None:
+            estado = "Sin configurar"
+        elif not con.activo:
+            estado = "Apagado"
+        elif con.ga4_error or con.gsc_error:
+            estado = "Con error"
+        else:
+            estado = "Activo"
+        ultima = max((t for t in (con.ga4_ultima_lectura, con.gsc_ultima_lectura) if t), default=None) if con else None
+        filas.append(
+            {
+                "workspace": m.workspace,
+                "estado": estado,
+                "error": (con.ga4_error or con.gsc_error) if con else "",
+                "ultima": ultima,
+                "sesiones": sesiones,
+                "clics": clics,
+            }
+        )
+    return render(request, "indicadores/metricas_agencia.html", {"filas": filas})
