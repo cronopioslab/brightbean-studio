@@ -1,6 +1,6 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-tema="claro">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -11,6 +11,11 @@
     <link rel="apple-touch-icon" sizes="180x180" href="{% static 'favicon/apple-touch-icon.png' %}">
     <link rel="manifest" href="{% static 'favicon/site.webmanifest' %}">
     <link rel="stylesheet" href="{% static 'css/dist/styles.css' %}">
+    <script nonce="{{ request.csp_nonce }}">(function(){try{var t=localStorage.getItem('cr-tema');if(t==='oscuro'||t==='claro')document.documentElement.setAttribute('data-tema',t);}catch(e){}})();</script>
+    <style>
+      html[data-tema="claro"]{ --surface-1:#F4F4F1; --surface-0:#FBFBF9; }
+      html[data-tema="oscuro"]{ color-scheme:dark; --surface-1:#0B1621; --surface-0:#10202E; --text-primary:#E7EEF3; --text-secondary:#A9BCCB; --border:#1F3445; }
+    </style>
     <style>
       /* Cronopios: la marca del portal (sin esto el botón quedaba blanco sobre blanco) */
       :root { --brand-primary: #0E7C5A; --brand-50: #E7F6EF; }

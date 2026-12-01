@@ -1,6 +1,6 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-tema="claro">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -11,6 +11,10 @@
     <link rel="apple-touch-icon" sizes="180x180" href="{% static 'favicon/apple-touch-icon.png' %}">
     <link rel="manifest" href="{% static 'favicon/site.webmanifest' %}">
     <link rel="stylesheet" href="{% static 'css/dist/styles.css' %}">
+    <script nonce="{{ request.csp_nonce }}">
+      /* Cronopios: apariencia clara u oscura, elegida por cada persona (clara por defecto) */
+      (function(){try{var t=localStorage.getItem('cr-tema');if(t==='oscuro'||t==='claro')document.documentElement.setAttribute('data-tema',t);}catch(e){}})();
+    </script>
     <style>
       /* Cronopios: colores de la marca en el portal de clientes */
       :root {
@@ -23,7 +27,41 @@
         --brand-800: #0B3D2E;
         --shadow-primary: 0 4px 14px rgba(14, 124, 90, 0.28);
       }
-      .cr-top { background: #06111F; border-color: #12324A; }
+      /* Apariencia clara: blanco opaco (sin tono crema) */
+      html[data-tema="claro"] {
+        --surface-1: #F4F4F1; --surface-0: #FBFBF9;
+        --cr-top-bg: #FBFBF9; --cr-top-border: #E4E3DE; --cr-top-name: #1C1917; --cr-top-sub: #0E7C5A;
+        --cr-nav: #57534E; --cr-nav-hover: rgba(28,25,23,.06); --cr-salir: #78716C;
+      }
+      html[data-tema="claro"] .bg-white { background-color: #FBFBF9; }
+      /* Apariencia oscura */
+      html[data-tema="oscuro"] {
+        color-scheme: dark;
+        --surface-1: #0B1621; --surface-0: #10202E; --text-primary: #E7EEF3; --text-secondary: #A9BCCB; --border: #1F3445;
+        --cr-top-bg: #06111F; --cr-top-border: #12324A; --cr-top-name: #FFFFFF; --cr-top-sub: #6EE7B7;
+        --cr-nav: #B9CCDD; --cr-nav-hover: rgba(255,255,255,.10); --cr-salir: #8DA5BA;
+      }
+      html[data-tema="oscuro"] .bg-white { background-color: #10202E; }
+      html[data-tema="oscuro"] .bg-stone-50 { background-color: #0E1C28; }
+      html[data-tema="oscuro"] .bg-stone-100 { background-color: #17293A; }
+      html[data-tema="oscuro"] .bg-stone-200, html[data-tema="oscuro"] .bg-stone-300 { background-color: #22384B; }
+      html[data-tema="oscuro"] .border-stone-100, html[data-tema="oscuro"] .border-stone-200, html[data-tema="oscuro"] .border-stone-300 { border-color: #1F3445; }
+      html[data-tema="oscuro"] .text-stone-900, html[data-tema="oscuro"] .text-stone-800 { color: #E7EEF3; }
+      html[data-tema="oscuro"] .text-stone-700, html[data-tema="oscuro"] .text-stone-600 { color: #C4D3DE; }
+      html[data-tema="oscuro"] .text-stone-500, html[data-tema="oscuro"] .text-stone-400 { color: #93A8B8; }
+      html[data-tema="oscuro"] .text-stone-300 { color: #5F7688; }
+      html[data-tema="oscuro"] .hover\:bg-stone-100:hover { background-color: #17293A; }
+      html[data-tema="oscuro"] textarea, html[data-tema="oscuro"] input { background-color: #0E1C28; color: #E7EEF3; }
+      html[data-tema="oscuro"] .cr-md h2, html[data-tema="oscuro"] .cr-md h3, html[data-tema="oscuro"] .cr-md h4 { color: #E7EEF3; }
+      html[data-tema="oscuro"] .cr-md a { color: #6EE7B7; }
+      .cr-top { background: var(--cr-top-bg); border-color: var(--cr-top-border); }
+      .cr-name { color: var(--cr-top-name); }
+      .cr-sub { color: var(--cr-top-sub); }
+      .cr-hov:hover { background: var(--cr-nav-hover); }
+      .cr-tema { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 9999px; color: var(--cr-nav); }
+      .cr-tema:hover { background: var(--cr-nav-hover); }
+      html[data-tema="claro"] .cr-ico-sol { display: none; }
+      html[data-tema="oscuro"] .cr-ico-luna { display: none; }
       /* Cronopios: blog articles (cronopios_markdown) */
       .cr-md h2 { font-size: 1.125rem; font-weight: 600; margin: 1rem 0 .25rem; color: #1C1917; }
       .cr-md h3 { font-size: 1rem; font-weight: 600; margin: 1rem 0 .25rem; color: #1C1917; }
@@ -37,8 +75,6 @@
       .cr-md table { width: 100%; font-size: .875rem; border-collapse: collapse; margin: .75rem 0; display: block; overflow-x: auto; }
       .cr-md th { text-align: left; font-weight: 600; padding: .5rem; border-bottom: 1px solid #E7E5E4; }
       .cr-md td { vertical-align: top; padding: .5rem; border-bottom: 1px solid #F5F5F4; }
-      .cr-top a.cr-nav { color: #B9CCDD; }
-      .cr-top a.cr-nav:hover { color: #FFFFFF; }
     </style>
     {% block extra_head %}{% endblock %}
 </head>
@@ -62,8 +98,8 @@
                     <img src="{% static 'img/cronopios-weebo.webp' %}" alt="Cronopios Lab" class="w-8 h-8 rounded-lg">
                     {% endif %}
                     <span class="leading-tight">
-                        <span class="block font-bold text-[0.9375rem] tracking-tight text-white">{{ workspace.name }}</span>
-                        <span class="block text-[0.6875rem] tracking-wide" style="color:#6EE7B7;">con Cronopios Lab</span>
+                        <span class="block font-bold text-[0.9375rem] tracking-tight cr-name">{{ workspace.name }}</span>
+                        <span class="block text-[0.6875rem] tracking-wide cr-sub">con Cronopios Lab</span>
                     </span>
                 </div>
 
@@ -71,29 +107,33 @@
                 <div class="flex items-center gap-1">
                     <nav class="hidden sm:flex items-center gap-0.5 mr-3">
                         <a href="{% url 'client_portal:dashboard' %}"
-                           class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full transition-colors {% if request.resolver_match.url_name == 'dashboard' %}text-white{% else %}hover:bg-white/10{% endif %}"
-                           {% if request.resolver_match.url_name == 'dashboard' %}style="background: var(--primary); color: white;"{% else %}style="color: #B9CCDD;"{% endif %}>
+                           class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full transition-colors {% if request.resolver_match.url_name == 'dashboard' %}text-white{% else %}cr-hov{% endif %}"
+                           {% if request.resolver_match.url_name == 'dashboard' %}style="background: var(--primary); color: white;"{% else %}style="color: var(--cr-nav);"{% endif %}>
                             Inicio
                         </a>
                         <a href="{% url 'client_portal:approval_queue' %}"
-                           class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full transition-colors {% if request.resolver_match.url_name == 'approval_queue' %}text-white{% else %}hover:bg-white/10{% endif %}"
-                           {% if request.resolver_match.url_name == 'approval_queue' %}style="background: var(--primary); color: white;"{% else %}style="color: #B9CCDD;"{% endif %}>
+                           class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full transition-colors {% if request.resolver_match.url_name == 'approval_queue' %}text-white{% else %}cr-hov{% endif %}"
+                           {% if request.resolver_match.url_name == 'approval_queue' %}style="background: var(--primary); color: white;"{% else %}style="color: var(--cr-nav);"{% endif %}>
                             Para aprobar
                         </a>
                         <a href="{% url 'client_portal:published' %}"
-                           class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full transition-colors {% if request.resolver_match.url_name == 'published' %}text-white{% else %}hover:bg-white/10{% endif %}"
-                           {% if request.resolver_match.url_name == 'published' %}style="background: var(--primary); color: white;"{% else %}style="color: #B9CCDD;"{% endif %}>
+                           class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full transition-colors {% if request.resolver_match.url_name == 'published' %}text-white{% else %}cr-hov{% endif %}"
+                           {% if request.resolver_match.url_name == 'published' %}style="background: var(--primary); color: white;"{% else %}style="color: var(--cr-nav);"{% endif %}>
                             Publicadas
                         </a>
                         <a href="{% url 'client_portal:activity' %}"
-                           class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full transition-colors {% if request.resolver_match.url_name == 'activity' %}text-white{% else %}hover:bg-white/10{% endif %}"
-                           {% if request.resolver_match.url_name == 'activity' %}style="background: var(--primary); color: white;"{% else %}style="color: #B9CCDD;"{% endif %}>
+                           class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full transition-colors {% if request.resolver_match.url_name == 'activity' %}text-white{% else %}cr-hov{% endif %}"
+                           {% if request.resolver_match.url_name == 'activity' %}style="background: var(--primary); color: white;"{% else %}style="color: var(--cr-nav);"{% endif %}>
                             Actividad
                         </a>
                     </nav>
+                    <button type="button" id="cr-tema" class="cr-tema" aria-label="Cambiar a apariencia oscura" title="Apariencia clara u oscura">
+                        <svg class="w-[18px] h-[18px] cr-ico-luna" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>
+                        <svg class="w-[18px] h-[18px] cr-ico-sol" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path stroke-linecap="round" d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4l1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+                    </button>
                     <a href="{% url 'accounts:logout' %}"
-                       class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full transition-colors hover:bg-white/10"
-                       style="color: #8DA5BA;">
+                       class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full transition-colors cr-hov"
+                       style="color: var(--cr-salir);">
                         Salir
                     </a>
                 </div>
@@ -102,23 +142,23 @@
             <!-- Mobile nav -->
             <nav class="flex sm:hidden items-center gap-1 pb-2 -mx-1 overflow-x-auto">
                 <a href="{% url 'client_portal:dashboard' %}"
-                   class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full flex-shrink-0 transition-colors {% if request.resolver_match.url_name == 'dashboard' %}text-white{% else %}hover:bg-white/10{% endif %}"
-                   {% if request.resolver_match.url_name == 'dashboard' %}style="background: var(--primary);"{% else %}style="color: #B9CCDD;"{% endif %}>
+                   class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full flex-shrink-0 transition-colors {% if request.resolver_match.url_name == 'dashboard' %}text-white{% else %}cr-hov{% endif %}"
+                   {% if request.resolver_match.url_name == 'dashboard' %}style="background: var(--primary);"{% else %}style="color: var(--cr-nav);"{% endif %}>
                     Inicio
                 </a>
                 <a href="{% url 'client_portal:approval_queue' %}"
-                   class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full flex-shrink-0 transition-colors {% if request.resolver_match.url_name == 'approval_queue' %}text-white{% else %}hover:bg-white/10{% endif %}"
-                   {% if request.resolver_match.url_name == 'approval_queue' %}style="background: var(--primary);"{% else %}style="color: #B9CCDD;"{% endif %}>
+                   class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full flex-shrink-0 transition-colors {% if request.resolver_match.url_name == 'approval_queue' %}text-white{% else %}cr-hov{% endif %}"
+                   {% if request.resolver_match.url_name == 'approval_queue' %}style="background: var(--primary);"{% else %}style="color: var(--cr-nav);"{% endif %}>
                     Para aprobar
                 </a>
                 <a href="{% url 'client_portal:published' %}"
-                   class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full flex-shrink-0 transition-colors {% if request.resolver_match.url_name == 'published' %}text-white{% else %}hover:bg-white/10{% endif %}"
-                   {% if request.resolver_match.url_name == 'published' %}style="background: var(--primary);"{% else %}style="color: #B9CCDD;"{% endif %}>
+                   class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full flex-shrink-0 transition-colors {% if request.resolver_match.url_name == 'published' %}text-white{% else %}cr-hov{% endif %}"
+                   {% if request.resolver_match.url_name == 'published' %}style="background: var(--primary);"{% else %}style="color: var(--cr-nav);"{% endif %}>
                     Publicadas
                 </a>
                 <a href="{% url 'client_portal:activity' %}"
-                   class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full flex-shrink-0 transition-colors {% if request.resolver_match.url_name == 'activity' %}text-white{% else %}hover:bg-white/10{% endif %}"
-                   {% if request.resolver_match.url_name == 'activity' %}style="background: var(--primary);"{% else %}style="color: #B9CCDD;"{% endif %}>
+                   class="px-3 py-1.5 text-[0.8125rem] font-medium rounded-full flex-shrink-0 transition-colors {% if request.resolver_match.url_name == 'activity' %}text-white{% else %}cr-hov{% endif %}"
+                   {% if request.resolver_match.url_name == 'activity' %}style="background: var(--primary);"{% else %}style="color: var(--cr-nav);"{% endif %}>
                     Actividad
                 </a>
             </nav>
@@ -139,6 +179,19 @@
     {# Toast host — outside the htmx-refreshed list so an action's refresh keeps the toast #}
     {% include "approvals/partials/_toasts.html" %}
 
+    <script nonce="{{ request.csp_nonce }}">
+      (function(){
+        var b=document.getElementById('cr-tema');if(!b)return;
+        function label(){var o=document.documentElement.getAttribute('data-tema')==='oscuro';b.setAttribute('aria-label',o?'Cambiar a apariencia clara':'Cambiar a apariencia oscura');}
+        label();
+        b.addEventListener('click',function(){
+          var o=document.documentElement.getAttribute('data-tema')==='oscuro', n=o?'claro':'oscuro';
+          document.documentElement.setAttribute('data-tema',n);
+          try{localStorage.setItem('cr-tema',n);}catch(e){}
+          label();
+        });
+      })();
+    </script>
     <script src="{% static 'js/htmx.min.js' %}"></script>
     <script src="{% static 'js/alpine.min.js' %}" defer></script>
     {% block extra_js %}{% endblock %}
